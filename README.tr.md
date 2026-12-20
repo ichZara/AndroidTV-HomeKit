@@ -44,7 +44,7 @@ Harici bir Raspberry Pi, Mac veya Homebridge sunucusu gerektirmez.
 
 4. iPhone veya iPad'inizde **Ev (Home)** uygulamasını açın:
    - **Aksesuar Ekle** seçeneğine dokunun.
-   - TV ekranındaki QR kodu okutun veya ekrandaki **031-45-154** PIN kodunu girin.
+   - TV ekranındaki QR kodu okutun veya ekrandaki PIN kodunu girin.
 
 ---
 

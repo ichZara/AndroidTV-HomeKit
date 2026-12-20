@@ -1,218 +1,249 @@
 package uk.org.fancy.AndroidTvHomeKit.Philips.xtv;
 
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
+import java.io.IOException;
 import java.io.StringReader;
 import java.io.StringWriter;
-import java.net.URL;
-import java.net.MalformedURLException;
+import java.net.Inet4Address;
+import java.net.InetAddress;
 import java.util.concurrent.CompletableFuture;
 import java.util.List;
 import java.util.LinkedList;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import javax.json.Json;
 import javax.json.JsonObject;
 import javax.json.JsonObjectBuilder;
 import javax.json.JsonValue;
+import android.content.Context;
+import android.net.ConnectivityManager;
+import android.net.LinkAddress;
+import android.net.LinkProperties;
+import android.net.Network;
+import android.os.SystemClock;
 import android.util.Log;
 import org.asynchttpclient.AsyncHttpClient;
 import org.asynchttpclient.DefaultAsyncHttpClient;
 import org.asynchttpclient.DefaultAsyncHttpClientConfig;
+import org.asynchttpclient.Dsl;
+import org.asynchttpclient.Realm;
 import org.asynchttpclient.Response;
+import org.asynchttpclient.uri.Uri;
 
 public class XTvHttp {
     private final static String TAG = "HomeKit:XTvHttp";
-    public final static String baseUrl = "http://127.0.0.1:1925/6/";
-    public final static String secureBaseUrl = "https://127.0.0.1:1926/6/";
-    private String username;
-    private String password;
+    private final ConnectivityManager connectivity;
+    private volatile Realm realm;
     protected final AsyncHttpClient http = new DefaultAsyncHttpClient(
         new DefaultAsyncHttpClientConfig.Builder()
             .setUseInsecureTrustManager(true)
+            .setConnectTimeout(1000)
+            .setRequestTimeout(3000)
+            .setMaxRequestRetry(0)
             .build()
     );
     public final XTvAmbilightHttp ambilight = new XTvAmbilightHttp(this);
 
-    public XTvHttp(String username, String password) {
-        this.username = username;
-        this.password = password;
+    public XTvHttp(Context context, String username, String password) {
+        connectivity = context.getSystemService(ConnectivityManager.class);
+        setUser(username, password);
+    }
+
+    private String apiUrl(String path) {
+        // Some Philips firmware exposes control endpoints only on the TV's LAN address.
+        Network network = connectivity == null ? null : connectivity.getActiveNetwork();
+        LinkProperties link = network == null ? null : connectivity.getLinkProperties(network);
+        if (link != null) {
+            for (LinkAddress linkAddress : link.getLinkAddresses()) {
+                InetAddress address = linkAddress.getAddress();
+                if (address instanceof Inet4Address && !address.isLoopbackAddress()) {
+                    return "https://" + address.getHostAddress() + ":1926/6/" + path;
+                }
+            }
+        }
+        return "https://127.0.0.1:1926/6/" + path;
     }
 
     public void setUser(String username, String password) {
-        this.username = username;
-        this.password = password;
-    }
-
-    public String getUsername() {
-        return username;
-    }
-
-    public String getPassword() {
-        return password;
+        realm = username == null || username.isEmpty() || password == null || password.isEmpty()
+            ? null
+            : Dsl.digestAuthRealm(username, password).build();
     }
 
     public boolean hasCredentials() {
-        return username != null && !username.isEmpty() && password != null && !password.isEmpty();
+        return realm != null;
+    }
+
+    public void close() throws IOException {
+        http.close();
+    }
+
+    public enum PairResult {
+        ACCEPTED,
+        EXPIRED,
+        REJECTED
     }
 
     public static class PairSession {
         public final String deviceId;
-        public final String deviceName;
+        private final JsonObject device;
         public final String authKey;
-        public final int timestamp;
+        private final int timestamp;
+        private final int timeoutSeconds;
+        private final long receivedAt = SystemClock.elapsedRealtime();
 
-        public PairSession(String deviceId, String deviceName, String authKey, int timestamp) {
+        private PairSession(String deviceId, JsonObject device, String authKey, int timestamp, int timeoutSeconds) {
             this.deviceId = deviceId;
-            this.deviceName = deviceName;
+            this.device = device;
             this.authKey = authKey;
             this.timestamp = timestamp;
+            this.timeoutSeconds = timeoutSeconds;
+        }
+
+        public boolean hasTimeout() {
+            return timeoutSeconds > 0;
+        }
+
+        public long remainingMillis() {
+            return Math.max(0, timeoutSeconds * 1000L - elapsedMillis());
+        }
+
+        private long elapsedMillis() {
+            return SystemClock.elapsedRealtime() - receivedAt;
         }
     }
 
     public CompletableFuture<PairSession> pairRequest(String deviceId, String deviceName) {
+        JsonObject device = Json.createObjectBuilder()
+            .add("device_name", deviceName)
+            .add("device_os", "Android")
+            .add("app_name", "AndroidTvHomeKit")
+            .add("type", "native")
+            .add("app_id", "uk.org.fancy.AndroidTvHomeKit")
+            .add("id", deviceId)
+            .build();
         JsonObject reqBody = Json.createObjectBuilder()
-            .add("scope", Json.createArrayBuilder().add("read").add("write").add("control"))
-            .add("device", Json.createObjectBuilder()
-                .add("device_name", deviceName)
-                .add("device_os", "Android")
-                .add("app_name", "AndroidTvHomeKit")
-                .add("type", "native")
-                .add("app_id", "uk.org.fancy.AndroidTvHomeKit")
-                .add("id", deviceId)
-            ).build();
+            .add("access", Json.createObjectBuilder()
+                .add("scope", Json.createArrayBuilder().add("read").add("write").add("control")))
+            .add("device", device)
+            .build();
         StringWriter writer = new StringWriter();
         Json.createWriter(writer).write(reqBody);
-        return http.preparePost(secureBaseUrl + "pair/request")
+        return http.preparePost(apiUrl("pair/request"))
             .addHeader("Content-Type", "application/json")
             .setBody(writer.toString())
             .execute()
             .toCompletableFuture()
             .thenApply(response -> {
-                String body = response.getResponseBody();
-                Log.i(TAG, "POST /pair/request response: " + body);
+                String body = requireSuccess(response, response.getUri().toUrl()).getResponseBody();
                 JsonObject obj = Json.createReader(new StringReader(body)).readObject();
                 String errorId = obj.getString("error_id", "");
                 if (!"SUCCESS".equals(errorId)) {
                     throw new RuntimeException("pair/request failed: " + errorId + " " + obj.getString("error_text", ""));
                 }
+                int timeoutSeconds = obj.getInt("timeout", 0);
+                Log.i(TAG, "Philips pairing window reported as " + timeoutSeconds + " seconds");
                 return new PairSession(
-                    deviceId,
-                    deviceName,
-                    obj.getString("auth_key"),
-                    obj.getInt("timestamp")
+                    deviceId, device, obj.getString("auth_key"), obj.getInt("timestamp"), timeoutSeconds
                 );
             });
     }
 
-    public CompletableFuture<Boolean> pairGrant(PairSession session, String pin) {
+    public CompletableFuture<PairResult> pairGrant(PairSession session, String pin) {
+        if (session.hasTimeout() && session.remainingMillis() == 0) {
+            return CompletableFuture.completedFuture(PairResult.EXPIRED);
+        }
+        Log.i(TAG, "Philips pairing confirmation submitted after " + session.elapsedMillis() + " ms");
         String signature = XTvUtil.generatePairSignature(session.timestamp, pin.trim());
         JsonObject grantBody = Json.createObjectBuilder()
             .add("auth", Json.createObjectBuilder()
-                .add("auth_AppId", "1")
+                .add("auth_appId", "1")
                 .add("pin", pin.trim())
                 .add("auth_timestamp", session.timestamp)
                 .add("auth_signature", signature)
             )
-            .add("device", Json.createObjectBuilder()
-                .add("device_name", session.deviceName)
-                .add("device_os", "Android")
-                .add("app_name", "AndroidTvHomeKit")
-                .add("type", "native")
-                .add("app_id", "uk.org.fancy.AndroidTvHomeKit")
-                .add("id", session.deviceId)
-            ).build();
+            .add("device", session.device)
+            .build();
         StringWriter writer = new StringWriter();
         Json.createWriter(writer).write(grantBody);
-        String authHeader = XTvUtil.generateAuthorizationHeader(session.deviceId, session.authKey, "POST", "/6/pair/grant");
-        return http.preparePost(secureBaseUrl + "pair/grant")
-            .addHeader("Authorization", authHeader)
-            .addHeader("Content-Type", "application/json")
-            .setBody(writer.toString())
+        String grantUrl = apiUrl("pair/grant");
+        String requestBody = writer.toString();
+        // Fetch the TV's Digest challenge before sending the one-time confirmation.
+        return http.prepareGet(grantUrl)
             .execute()
             .toCompletableFuture()
-            .thenApply(response -> {
-                String body = response.getResponseBody();
-                Log.i(TAG, "POST /pair/grant response: " + body);
-                JsonObject obj = Json.createReader(new StringReader(body)).readObject();
-                String errorId = obj.getString("error_id", "");
-                if ("SUCCESS".equals(errorId)) {
-                    setUser(session.deviceId, session.authKey);
-                    return true;
+            .thenCompose(challenge -> {
+                if (session.hasTimeout() && session.remainingMillis() == 0) {
+                    return CompletableFuture.completedFuture(null);
                 }
-                return false;
+                return http.preparePost(grantUrl)
+                    .setRequestTimeout(10000)
+                    .setRealm(pairingRealm(session, grantUrl, challenge))
+                    .addHeader("Content-Type", "application/json")
+                    .setBody(requestBody)
+                    .execute()
+                    .toCompletableFuture();
+            })
+            .thenApply(response -> {
+                if (response == null) return PairResult.EXPIRED;
+                Log.i(TAG, "Philips pairing confirmation HTTP " + response.getStatusCode());
+                String body = requireSuccess(response, response.getUri().toUrl()).getResponseBody();
+                JsonObject result = Json.createReader(new StringReader(body)).readObject();
+                String outcome = result.getString("error_id", "");
+                if ("SUCCESS".equals(outcome)) {
+                    Log.i(TAG, "Philips pairing accepted");
+                    return PairResult.ACCEPTED;
+                }
+                Log.w(TAG, "Philips pairing rejected"
+                    + (outcome.matches("[A-Z_]{1,48}") ? " (" + outcome + ")" : ""));
+                return "TIMEOUT".equals(outcome) ? PairResult.EXPIRED : PairResult.REJECTED;
             });
     }
 
-    public static String readPinFromLogcat() {
-        try {
-            Process proc = Runtime.getRuntime().exec(new String[]{"logcat", "-d", "-t", "80"});
-            BufferedReader reader = new BufferedReader(new InputStreamReader(proc.getInputStream()));
-            Pattern p = Pattern.compile("XTV_SHOW_PINGCODE_TOAST.*?:\\s*(\\d{4})");
-            String line;
-            String foundPin = null;
-            while ((line = reader.readLine()) != null) {
-                Matcher m = p.matcher(line);
-                if (m.find()) {
-                    foundPin = m.group(1);
-                }
+    private static Realm pairingRealm(PairSession session, String grantUrl, Response challenge) {
+        for (String header : challenge.getHeaders().getAll("WWW-Authenticate")) {
+            if (challenge.getStatusCode() == 401 && header.regionMatches(true, 0, "Digest ", 0, 7)) {
+                return Dsl.digestAuthRealm(session.deviceId, session.authKey)
+                    .setUri(Uri.create(grantUrl))
+                    .setMethodName("POST")
+                    .setUsePreemptiveAuth(true)
+                    .parseWWWAuthenticateHeader(header)
+                    .build();
             }
-            reader.close();
-            return foundPin;
-        } catch (Exception e) {
-            Log.w(TAG, "Unable to read PIN from logcat: " + e.toString());
-            return null;
         }
+        // On firmware that only challenges POST, the HTTP client handles its 401 response.
+        return Dsl.digestAuthRealm(session.deviceId, session.authKey).build();
     }
 
-    public CompletableFuture<Response> get(String url) {
-        String pathname;
-        try {
-            pathname = (new URL(url)).getPath();
-        } catch (MalformedURLException e) {
-            throw new RuntimeException(e);
+    private static Response requireSuccess(Response response, String url) {
+        int status = response.getStatusCode();
+        if (status < 200 || status >= 300) {
+            throw new IllegalStateException("Philips API returned HTTP " + status + " for " + url);
         }
+        return response;
+    }
 
-        String authorizationHeader = XTvUtil.generateAuthorizationHeader(username, password, "GET", pathname);
-
-        Log.d(TAG, "Sending GET " + url);
-
-        CompletableFuture<Response> whenResponse = http
-            .prepareGet(url)
-            .addHeader("Authorization", authorizationHeader)
+    public CompletableFuture<Response> get(String path) {
+        String url = apiUrl(path);
+        return http.prepareGet(url)
+            .setRealm(realm)
             .execute()
-            .toCompletableFuture();
-
-        return whenResponse;
+            .toCompletableFuture()
+            .thenApply(response -> requireSuccess(response, url));
     }
 
-    public CompletableFuture<Response> post(String url, JsonObject object) {
+    public CompletableFuture<Response> post(String path, JsonObject object) {
         StringWriter writer = new StringWriter();
         Json.createWriter(writer).write(object);
-        return post(url, "application/json", writer.toString());
+        return post(path, "application/json", writer.toString());
     }
 
-    public CompletableFuture<Response> post(String url, String mimeType, String body) {
-        String pathname;
-        try {
-            pathname = (new URL(url)).getPath();
-        } catch (MalformedURLException e) {
-            throw new RuntimeException(e);
-        }
-
-        String authorizationHeader = XTvUtil.generateAuthorizationHeader(username, password, "POST", pathname);
-
-        Log.d(TAG, "Sending POST " + url + " " + body);
-
-        CompletableFuture<Response> whenResponse = http
-            .preparePost(url)
-            .addHeader("Authorization", authorizationHeader)
+    public CompletableFuture<Response> post(String path, String mimeType, String body) {
+        String url = apiUrl(path);
+        return http.preparePost(url)
+            .setRealm(realm)
             .addHeader("Content-Type", mimeType)
             .setBody(body)
             .execute()
-            .toCompletableFuture();
-
-        return whenResponse;
+            .toCompletableFuture()
+            .thenApply(response -> requireSuccess(response, url));
     }
 
     public class System {
@@ -229,7 +260,6 @@ public class XTvHttp {
 
         public System(Response response) {
             String body = response.getResponseBody();
-            Log.d(TAG, "Got /system response " + body);
             JsonObject system = Json.createReader(new StringReader(body)).readObject();
 
             menulanguage = system.getString("menulanguage", "");
@@ -251,7 +281,7 @@ public class XTvHttp {
     }
 
     public CompletableFuture<System> getSystem() {
-        return this.get(secureBaseUrl + "system").thenApply(response -> new System(response));
+        return this.get("system").thenApply(response -> new System(response));
     }
 
     public enum PowerState {
@@ -261,7 +291,7 @@ public class XTvHttp {
     }
 
     public CompletableFuture<PowerState> getPowerState() {
-        return this.get(secureBaseUrl + "powerstate").thenApply(response -> {
+        return this.get("powerstate").thenApply(response -> {
             String body = response.getResponseBody();
             Log.d(TAG, "Got /powerstate response " + body);
             JsonObject powerstate = Json.createReader(new StringReader(body)).readObject();
@@ -275,7 +305,7 @@ public class XTvHttp {
     }
 
     public CompletableFuture<Object> setPowerState(PowerState powerState) {
-        return this.post(secureBaseUrl + "powerstate", Json.createObjectBuilder()
+        return this.post("powerstate", Json.createObjectBuilder()
             .add("powerstate", powerState == PowerState.ON ? "On" :
                 powerState == PowerState.STANDBY_WAKE_LOCK ? "StandbyKeep" :
                 "Standby"
@@ -348,9 +378,8 @@ public class XTvHttp {
     }
 
     public CompletableFuture<List<Application>> getApplications() {
-        return this.get(secureBaseUrl + "applications").thenApply(response -> {
+        return this.get("applications").thenApply(response -> {
             String body = response.getResponseBody();
-            Log.d(TAG, "Got /applications response " + body);
 
             JsonObject applicationsObject = Json.createReader(new StringReader(body)).readObject();
             List<Application> applications = new LinkedList<Application>();
@@ -366,7 +395,7 @@ public class XTvHttp {
     }
 
     public CompletableFuture<Activity> getCurrentActivity() {
-        return this.get(secureBaseUrl + "activities/current").thenApply(response -> {
+        return this.get("activities/current").thenApply(response -> {
             String body = response.getResponseBody();
             Log.d(TAG, "Got /activities/current response " + body);
 
@@ -377,7 +406,7 @@ public class XTvHttp {
     }
 
     public CompletableFuture<Object> launch(ApplicationIntent intent) {
-        return this.post(secureBaseUrl + "activities/launch", Json.createObjectBuilder()
+        return this.post("activities/launch", Json.createObjectBuilder()
             .add("intent", Json.createObjectBuilder()
                 .add("component", Json.createObjectBuilder()
                     .add("packageName", intent.activity.packageName)
@@ -412,14 +441,14 @@ public class XTvHttp {
     }
 
     public CompletableFuture<AudioSettings> getAudioSettings() {
-        return this.get(secureBaseUrl + "audio/volume").thenApply(response -> {
+        return this.get("audio/volume").thenApply(response -> {
             String body = response.getResponseBody();
             return new AudioSettings(Json.createReader(new StringReader(body)).readObject());
         });
     }
 
     public CompletableFuture<Object> setAudioSettings(boolean mute, int volume) {
-        return this.post(secureBaseUrl + "audio/volume", Json.createObjectBuilder()
+        return this.post("audio/volume", Json.createObjectBuilder()
             .add("muted", mute)
             .add("current", volume)
             .build()
@@ -434,13 +463,7 @@ public class XTvHttp {
     }
 
     public CompletableFuture<Object> setMute(boolean mute) {
-        if (mute) {
-            return setAudioSettings(mute, 0);
-        } else {
-            return getAudioSettings().thenApply(audio -> {
-                return setAudioSettings(mute, audio.volume);
-            });
-        }
+        return getAudioSettings().thenCompose(audio -> setAudioSettings(mute, audio.volume));
     }
 
     public CompletableFuture<Integer> getVolume() {
@@ -448,7 +471,7 @@ public class XTvHttp {
     }
 
     public CompletableFuture<Object> setVolume(int volume) {
-        return setAudioSettings(false, volume);
+        return getAudioSettings().thenCompose(audio -> setAudioSettings(audio.mute, volume));
     }
 
     public class RemoteKey {
@@ -519,7 +542,7 @@ public class XTvHttp {
     }
 
     public CompletableFuture<Object> keypress(String key) {
-        return this.post(secureBaseUrl + "input/key", Json.createObjectBuilder()
+        return this.post("input/key", Json.createObjectBuilder()
             .add("key", key)
             .build()
         ).thenApply(response -> {

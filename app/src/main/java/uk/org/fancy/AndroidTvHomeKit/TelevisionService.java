@@ -1,6 +1,9 @@
 package uk.org.fancy.AndroidTvHomeKit;
 
+import java.text.Collator;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Locale;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -8,6 +11,7 @@ import android.util.Log;
 
 import uk.org.fancy.AndroidTvHomeKit.characteristics.ActiveIdentifier;
 import uk.org.fancy.AndroidTvHomeKit.characteristics.ConfiguredName;
+import uk.org.fancy.AndroidTvHomeKit.characteristics.DisplayOrder;
 import uk.org.fancy.AndroidTvHomeKit.characteristics.SleepDiscoveryMode;
 import uk.org.fancy.AndroidTvHomeKit.characteristics.RemoteKey;
 import io.github.hapjava.Service;
@@ -74,9 +78,12 @@ public class TelevisionService implements Service {
                 activeIdentifierCallback = null;
                 inputSourceManager.onUnsubscribe();
             },
-            inputSourceServices.size() - 1
+            highestInputIdentifier()
         );
         characteristics.add(activeIdentifier);
+        if (!inputSourceServices.isEmpty()) {
+            characteristics.add(new DisplayOrder(sortedInputIdentifiers()));
+        }
 
         // Configured Name
         Characteristic configuredName = new ConfiguredName(
@@ -104,6 +111,24 @@ public class TelevisionService implements Service {
         }
 
         return Collections.unmodifiableList(characteristics);
+    }
+
+    private int highestInputIdentifier() {
+        int highest = 0;
+        for (InputSourceService input : inputSourceServices) {
+            highest = Math.max(highest, input.getIdentifier());
+        }
+        return highest;
+    }
+
+    private List<Integer> sortedInputIdentifiers() {
+        Collator collator = Collator.getInstance(Locale.getDefault());
+        collator.setStrength(Collator.PRIMARY);
+        List<InputSourceService> sorted = new ArrayList<>(inputSourceServices);
+        sorted.sort((left, right) -> collator.compare(left.inputSource.getName(), right.inputSource.getName()));
+        List<Integer> identifiers = new ArrayList<>(sorted.size());
+        for (InputSourceService input : sorted) identifiers.add(input.getIdentifier());
+        return identifiers;
     }
 
     public List<Service> getLinkedServices() {
@@ -140,11 +165,9 @@ public class TelevisionService implements Service {
                 if (inputSourceService.inputSource == activeInputSource) activeInputSourceService = inputSourceService;
             }
 
-            if (activeInputSourceService == null) {
-                return null;
-            }
-
-            return activeInputSourceService.getIdentifier();
+            return activeInputSourceService != null
+                ? activeInputSourceService.getIdentifier()
+                : inputSourceServices.get(0).getIdentifier();
         });
     }
 
@@ -152,7 +175,12 @@ public class TelevisionService implements Service {
         InputSourceService activeInputSourceService = null;
 
         for (InputSourceService inputSourceService: inputSourceServices) {
-            if (inputSourceService.getIdentifier() == activeIdentifier) activeInputSourceService = inputSourceService;
+            if (inputSourceService.getIdentifier() == activeIdentifier ||
+                (activeIdentifier == 0 &&
+                    inputSourceService.inputSource.getInputSourceType() == InputSourceInterface.InputSourceTypes.HOME_SCREEN)) {
+                activeInputSourceService = inputSourceService;
+                break;
+            }
         }
 
         if (activeInputSourceService == null) {

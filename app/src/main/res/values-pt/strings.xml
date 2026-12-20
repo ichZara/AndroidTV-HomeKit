@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">HomeKit TV</string>
+    <string name="dashboard_title">%1$s · %2$s</string>
+    <string name="setup_code">Código de configuração do app Casa</string>
+    <string name="setup_instructions">No iPhone ou iPad, abra o app Casa, selecione Adicionar Acessório e escaneie o código.</string>
+    <string name="service_starting">Iniciando o HomeKit…</string>
+    <string name="service_running">HomeKit ativo na porta %1$d</string>
+    <string name="homekit_paired">Pareado com o app Casa</string>
+    <string name="homekit_unpaired">Pronto para adicionar no app Casa</string>
+    <string name="philips_checking">Verificando a conexão com a Philips…</string>
+    <string name="philips_paired">Pareamento avançado da Philips configurado</string>
+    <string name="philips_unpaired">Use o pareamento avançado para ativar o controle remoto, ligar ou desligar a TV e ajustar o Ambilight.</string>
+    <string name="philips_pair">Pareamento avançado da Philips</string>
+    <string name="philips_pair_request">Solicitando um PIN à TV Philips…</string>
+    <string name="philips_pair_error">A TV Philips não iniciou o pareamento. Tente novamente.</string>
+    <string name="philips_pair_done">TV Philips pareada</string>
+    <string name="philips_pin_title">PIN da TV Philips</string>
+    <string name="philips_pin_message">Veja a notificação da Philips na TV e digite aqui o PIN de quatro dígitos.</string>
+    <string name="philips_pin_hint">PIN de quatro dígitos</string>
+    <string name="philips_pin_error">A TV não aceitou o PIN. Inicie o pareamento avançado novamente.</string>
+    <string name="homekit_reset">Redefinir pareamento do app Casa</string>
+    <string name="homekit_reset_done">Pareamento redefinido. Adicione a TV novamente no app Casa.</string>
+    <string name="notification_channel">Serviço HomeKit TV</string>
+    <string name="home_screen">Início do Google TV</string>
+    <string name="dashboard_tv_name">%1$s (%2$s)</string>
+    <string name="dashboard_status">%1$s\n%2$s</string>
+    <string name="philips_pin_expired">O PIN expirou. Inicie o pareamento avançado de novo para gerar outro código.</string>
+    <string name="philips_pin_countdown">Tempo para confirmar %1$d s</string>
+    <string name="philips_confirm_error">Não foi possível confirmar o pareamento com a TV. Inicie o pareamento avançado de novo.</string>
+    <string name="ambilight_follow_video">Ambilight Acompanhar imagem</string>
+    <string name="allow_input_shortcuts">Liberar atalhos de apps e HDMI</string>
+    <string name="input_permission_unavailable">Nos ajustes da TV, abra Apps e permita que o HomeKit TV apareça sobre outros apps.</string>
+    <string name="tv_volume">Volume da TV</string>
+</resources>

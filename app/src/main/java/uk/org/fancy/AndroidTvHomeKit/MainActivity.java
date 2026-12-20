@@ -1,21 +1,28 @@
 package uk.org.fancy.AndroidTvHomeKit;
 
 import android.app.Activity;
-import android.app.AlertDialog;
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.CountDownTimer;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
+import android.text.InputFilter;
 import android.text.InputType;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageView;
@@ -30,9 +37,15 @@ public class MainActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private ImageView qrImageView;
     private TextView pinTextView;
-    private TextView statusTitleView;
     private TextView statusDetailsView;
     private TextView xtvStatusView;
+    private LinearLayout rightCard;
+    private LinearLayout dashboardControls;
+    private LinearLayout philipsPinPanel;
+    private CountDownTimer philipsPinTimer;
+    private Button pairXtvButton;
+    private Button inputPermissionButton;
+    private int dashboardSoftInputMode;
     private String lastRenderedPin = null;
 
     private final Runnable pollUiRunnable = new Runnable() {
@@ -99,7 +112,7 @@ public class MainActivity extends Activity {
         leftCard.setBackground(leftBg);
 
         TextView qrHeader = new TextView(this);
-        qrHeader.setText("Apple Ev (HomeKit) Kurulum Kodu");
+        qrHeader.setText(getString(R.string.setup_code));
         qrHeader.setTextColor(Color.WHITE);
         qrHeader.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
         qrHeader.setTypeface(Typeface.DEFAULT_BOLD);
@@ -107,7 +120,7 @@ public class MainActivity extends Activity {
         leftCard.addView(qrHeader);
 
         TextView qrSub = new TextView(this);
-        qrSub.setText("iPhone veya iPad'de Ev (Home) uygulamasını açıp\n'Aksesuar Ekle' ile bu QR kodu okutun");
+        qrSub.setText(getString(R.string.setup_instructions));
         qrSub.setTextColor(Color.parseColor("#8B949E"));
         qrSub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         qrSub.setGravity(Gravity.CENTER);
@@ -124,7 +137,7 @@ public class MainActivity extends Activity {
         leftCard.addView(qrImageView, qrLp);
 
         pinTextView = new TextView(this);
-        pinTextView.setText("031-45-154");
+        pinTextView.setText(R.string.service_starting);
         pinTextView.setTextColor(Color.parseColor("#58A6FF"));
         pinTextView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 26);
         pinTextView.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
@@ -136,14 +149,12 @@ public class MainActivity extends Activity {
         pinLp.topMargin = dp(14);
         leftCard.addView(pinTextView, pinLp);
 
-        renderQrForPin("031-45-154");
-
         LinearLayout.LayoutParams leftCardLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.0f);
         leftCardLp.rightMargin = dp(28);
         root.addView(leftCard, leftCardLp);
 
         // Right Card: Status & Controls
-        LinearLayout rightCard = new LinearLayout(this);
+        rightCard = new LinearLayout(this);
         rightCard.setOrientation(LinearLayout.VERTICAL);
         rightCard.setGravity(Gravity.CENTER_VERTICAL);
         rightCard.setPadding(dp(32), dp(28), dp(32), dp(28));
@@ -153,15 +164,19 @@ public class MainActivity extends Activity {
         rightBg.setStroke(dp(1), Color.parseColor("#30363D"));
         rightCard.setBackground(rightBg);
 
-        statusTitleView = new TextView(this);
-        statusTitleView.setText("Philips Android TV HomeKit");
+        dashboardControls = new LinearLayout(this);
+        dashboardControls.setOrientation(LinearLayout.VERTICAL);
+        rightCard.addView(dashboardControls);
+
+        TextView statusTitleView = new TextView(this);
+        statusTitleView.setText(getString(R.string.dashboard_title, getString(R.string.app_name), BuildConfig.VERSION_NAME));
         statusTitleView.setTextColor(Color.WHITE);
         statusTitleView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
         statusTitleView.setTypeface(Typeface.DEFAULT_BOLD);
-        rightCard.addView(statusTitleView);
+        dashboardControls.addView(statusTitleView);
 
         statusDetailsView = new TextView(this);
-        statusDetailsView.setText("HomeKit servisi kontrol ediliyor...");
+        statusDetailsView.setText(getString(R.string.service_starting));
         statusDetailsView.setTextColor(Color.parseColor("#C9D1D9"));
         statusDetailsView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         LinearLayout.LayoutParams detailsLp = new LinearLayout.LayoutParams(
@@ -169,10 +184,10 @@ public class MainActivity extends Activity {
             ViewGroup.LayoutParams.WRAP_CONTENT
         );
         detailsLp.topMargin = dp(12);
-        rightCard.addView(statusDetailsView, detailsLp);
+        dashboardControls.addView(statusDetailsView, detailsLp);
 
         xtvStatusView = new TextView(this);
-        xtvStatusView.setText("Gelişmiş TV API (Ambilight): Kontrol ediliyor...");
+        xtvStatusView.setText(getString(R.string.philips_checking));
         xtvStatusView.setTextColor(Color.parseColor("#7EE787"));
         xtvStatusView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
         LinearLayout.LayoutParams xtvLp = new LinearLayout.LayoutParams(
@@ -181,29 +196,25 @@ public class MainActivity extends Activity {
         );
         xtvLp.topMargin = dp(8);
         xtvLp.bottomMargin = dp(20);
-        rightCard.addView(xtvStatusView, xtvLp);
+        dashboardControls.addView(xtvStatusView, xtvLp);
 
-        Button pairXtvButton = createActionButton("Gelişmiş TV API Eşleştir (Ambilight / Ekstra)", "#238636");
+        pairXtvButton = createActionButton(getString(R.string.philips_pair), "#238636");
         pairXtvButton.setOnClickListener(v -> startPhilipsApiPairing());
-        rightCard.addView(pairXtvButton, createButtonLayoutParams());
+        dashboardControls.addView(pairXtvButton, createButtonLayoutParams());
 
-        Button resetHomeKitButton = createActionButton("HomeKit Eşleşmesini Sıfırla (Yeniden Ekle)", "#1F6FEB");
+        Button resetHomeKitButton = createActionButton(getString(R.string.homekit_reset), "#1F6FEB");
         resetHomeKitButton.setOnClickListener(v -> {
             if (HomeKitService.instance != null) {
                 HomeKitService.instance.resetHomeKitPairings();
-                Toast.makeText(this, "HomeKit eşleşmesi sıfırlandı. Ev uygulamasından tekrar ekleyebilirsiniz.", Toast.LENGTH_LONG).show();
+                Toast.makeText(this, getString(R.string.homekit_reset_done), Toast.LENGTH_LONG).show();
                 updateStatusUi();
             }
         });
-        rightCard.addView(resetHomeKitButton, createButtonLayoutParams());
+        dashboardControls.addView(resetHomeKitButton, createButtonLayoutParams());
 
-        Button testAmbilightButton = createActionButton("Servisi Yeniden Başlat / Yenile", "#30363D");
-        testAmbilightButton.setOnClickListener(v -> {
-            startHomeKitService();
-            updateStatusUi();
-            Toast.makeText(this, "HomeKit servis durumu güncellendi.", Toast.LENGTH_SHORT).show();
-        });
-        rightCard.addView(testAmbilightButton, createButtonLayoutParams());
+        inputPermissionButton = createActionButton(getString(R.string.allow_input_shortcuts), "#30363D");
+        inputPermissionButton.setOnClickListener(view -> openInputPermissionSettings());
+        dashboardControls.addView(inputPermissionButton, createButtonLayoutParams());
 
         LinearLayout.LayoutParams rightCardLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.35f);
         root.addView(rightCard, rightCardLp);
@@ -258,40 +269,43 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void openInputPermissionSettings() {
+        try {
+            startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                Uri.fromParts("package", getPackageName(), null)));
+        } catch (ActivityNotFoundException error) {
+            Toast.makeText(this, R.string.input_permission_unavailable, Toast.LENGTH_LONG).show();
+        }
+    }
+
     private void updateStatusUi() {
+        inputPermissionButton.setVisibility(Settings.canDrawOverlays(this) ? View.GONE : View.VISIBLE);
         HomeKitService svc = HomeKitService.instance;
         if (svc == null) {
-            statusDetailsView.setText("Durum: HomeKit servisi başlatılıyor...");
+            statusDetailsView.setText(getString(R.string.service_starting));
             return;
         }
 
         AuthInfo auth = svc.getAuthInfo();
-        String pin = auth != null ? auth.getPin() : "031-45-154";
-        String mac = auth != null ? auth.getMac() : "-";
-        boolean paired = auth != null && auth.isPaired();
-        int pairedUsers = auth != null ? auth.getPairedUserCount() : 0;
+        if (svc.isStarted() && auth != null) {
+            renderQrForPin(auth.getPin());
+        }
 
-        renderQrForPin(pin);
+        TelevisionInterface tv = svc.implementation;
+        String serviceStatus = svc.isStarted()
+            ? getString(R.string.service_running, HomeKitService.PORT)
+            : getString(R.string.service_starting);
+        String pairingStatus = getString(auth != null && auth.isPaired() ? R.string.homekit_paired : R.string.homekit_unpaired);
+        String status = getString(R.string.dashboard_status, serviceStatus, pairingStatus);
+        if (tv != null) {
+            String tvName = getString(R.string.dashboard_tv_name, tv.getName(), tv.getModel());
+            status = getString(R.string.dashboard_status, tvName, status);
+        }
+        statusDetailsView.setText(status);
 
-        String tvName = svc.implementation != null ? svc.implementation.getName() : "Philips TV";
-        String tvModel = svc.implementation != null ? svc.implementation.getModel() : "-";
-        String tvSerial = svc.implementation != null ? svc.implementation.getSerialNumber() : "-";
-
-        statusTitleView.setText(tvName + " (" + tvModel + ")");
-
-        StringBuilder sb = new StringBuilder();
-        sb.append("• Sunucu Durumu: ").append(svc.isStarted() ? "Aktif (Port " + HomeKitService.PORT + ")" : "Başlatılıyor...").append("\n");
-        sb.append("• HomeKit Eşleşme: ").append(paired ? "Eşleşti (" + pairedUsers + " iOS Cihazı)" : "Eşleşmeye Hazır (Ev Uygulamasından Ekleyin)").append("\n");
-        sb.append("• Aksesuar Kimliği (MAC): ").append(mac).append("  |  Seri No: ").append(tvSerial).append("\n");
-        sb.append("• Özellikler: Güç (Aç/Kapat), Ses Seviyesi, HDMI/Giriş Seçimi, Kumanda, Ambilight");
-        statusDetailsView.setText(sb.toString());
-
-        if (svc.implementation instanceof Television) {
-            Television tv = (Television) svc.implementation;
-            boolean hasCreds = tv.xtvhttp.hasCredentials();
-            xtvStatusView.setText(hasCreds
-                ? "Gelişmiş TV API: Eşleşti (Ambilight & Girişler Aktif)"
-                : "Gelişmiş TV API: Eşleşmedi (Philips Ambilight için aşağıdaki butonla eşleştirin)");
+        if (tv instanceof Television) {
+            boolean hasCreds = ((Television) tv).xtvhttp.hasCredentials();
+            xtvStatusView.setText(hasCreds ? R.string.philips_paired : R.string.philips_unpaired);
             xtvStatusView.setTextColor(Color.parseColor(hasCreds ? "#7EE787" : "#FFA657"));
         }
     }
@@ -299,68 +313,153 @@ public class MainActivity extends Activity {
     private void startPhilipsApiPairing() {
         HomeKitService svc = HomeKitService.instance;
         if (svc == null || !(svc.implementation instanceof Television)) {
-            Toast.makeText(this, "Servis henüz hazır değil.", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, getString(R.string.service_starting), Toast.LENGTH_SHORT).show();
             return;
         }
 
         Television tv = (Television) svc.implementation;
         String newDeviceId = "hk_" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
-        Toast.makeText(this, "Philips TV eşleşme isteği gönderiliyor...", Toast.LENGTH_SHORT).show();
+        pairXtvButton.setEnabled(false);
+        Toast.makeText(this, getString(R.string.philips_pair_request), Toast.LENGTH_SHORT).show();
 
-        tv.xtvhttp.pairRequest(newDeviceId, "AndroidTvHomeKit").whenComplete((session, err) -> {
-            if (err != null || session == null) {
-                runOnUiThread(() -> Toast.makeText(this, "Eşleşme isteği hatası: " + err, Toast.LENGTH_LONG).show());
-                return;
-            }
-
-            // Wait 1.2s for Toast PIN to appear in logcat, try auto-reading first
-            handler.postDelayed(() -> {
-                String autoPin = XTvHttp.readPinFromLogcat();
-                if (autoPin != null && autoPin.length() == 4) {
-                    completePhilipsPairing(tv, session, autoPin, true);
-                } else {
-                    showManualPinDialog(tv, session);
+        tv.xtvhttp.pairRequest(newDeviceId, "AndroidTvHomeKit").whenComplete((session, err) ->
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                pairXtvButton.setEnabled(true);
+                if (err != null || session == null) {
+                    Toast.makeText(this, R.string.philips_pair_error, Toast.LENGTH_LONG).show();
+                    return;
                 }
-            }, 1200);
-        });
+                showPhilipsPinPanel(tv, session);
+            }));
     }
 
-    private void completePhilipsPairing(Television tv, XTvHttp.PairSession session, String pin, boolean wasAuto) {
-        tv.xtvhttp.pairGrant(session, pin).whenComplete((ok, err) -> {
+    private void completePhilipsPairing(Television tv, XTvHttp.PairSession session, String pin) {
+        pairXtvButton.setEnabled(false);
+        tv.xtvhttp.pairGrant(session, pin).whenComplete((result, err) -> {
+            if (result == XTvHttp.PairResult.ACCEPTED) {
+                tv.saveCredentials(session.deviceId, session.authKey);
+            }
             runOnUiThread(() -> {
-                if (Boolean.TRUE.equals(ok)) {
-                    tv.saveCredentials(session.deviceId, session.authKey);
-                    updateStatusUi();
-                    Toast.makeText(
-                        this,
-                        (wasAuto ? "Otomatik PIN (" + pin + ") ile " : "") + "Philips TV API eşleşmesi tamamlandı!",
-                        Toast.LENGTH_LONG
-                    ).show();
-                } else if (wasAuto) {
-                    showManualPinDialog(tv, session);
-                } else {
-                    Toast.makeText(this, "PIN doğrulaması başarısız oldu.", Toast.LENGTH_LONG).show();
-                }
+                if (isFinishing() || isDestroyed()) return;
+                pairXtvButton.setEnabled(true);
+                pairXtvButton.requestFocus();
+                updateStatusUi();
+                int message = R.string.philips_pin_error;
+                if (err != null) message = R.string.philips_confirm_error;
+                else if (result == XTvHttp.PairResult.ACCEPTED) message = R.string.philips_pair_done;
+                else if (result == XTvHttp.PairResult.EXPIRED) message = R.string.philips_pin_expired;
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show();
             });
         });
     }
 
-    private void showManualPinDialog(Television tv, XTvHttp.PairSession session) {
+    private void showPhilipsPinPanel(Television tv, XTvHttp.PairSession session) {
+        if (philipsPinPanel != null) return;
+        if (session.hasTimeout() && session.remainingMillis() == 0) {
+            Toast.makeText(this, R.string.philips_pin_expired, Toast.LENGTH_LONG).show();
+            return;
+        }
+
+        philipsPinPanel = new LinearLayout(this);
+        philipsPinPanel.setOrientation(LinearLayout.VERTICAL);
+        dashboardControls.setVisibility(View.GONE);
+
+        TextView title = new TextView(this);
+        title.setText(R.string.philips_pin_title);
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        philipsPinPanel.addView(title);
+
+        TextView instructions = new TextView(this);
+        instructions.setText(R.string.philips_pin_message);
+        philipsPinPanel.addView(instructions, createButtonLayoutParams());
+
         EditText input = new EditText(this);
         input.setInputType(InputType.TYPE_CLASS_NUMBER);
-        input.setHint("Ekranda görünen 4 haneli PIN");
+        input.setImeOptions(EditorInfo.IME_ACTION_DONE);
+        input.setHint(R.string.philips_pin_hint);
+        input.setFilters(new InputFilter[] {new InputFilter.LengthFilter(4)});
+        input.setShowSoftInputOnFocus(false);
+        input.setOnClickListener(view -> {
+            input.setShowSoftInputOnFocus(true);
+            getSystemService(InputMethodManager.class).showSoftInput(input, InputMethodManager.SHOW_IMPLICIT);
+        });
+        philipsPinPanel.addView(input, createButtonLayoutParams());
 
-        new AlertDialog.Builder(this)
-            .setTitle("Philips TV PIN Kodu")
-            .setMessage("TV ekranının altında beliren 4 haneli PIN kodunu girin:")
-            .setView(input)
-            .setPositiveButton("Onayla", (d, w) -> {
-                String pin = input.getText().toString().trim();
-                if (!pin.isEmpty()) {
-                    completePhilipsPairing(tv, session, pin, false);
+        Button confirm = createActionButton(getString(android.R.string.ok), "#238636");
+        Runnable submitPin = () -> {
+            String pin = input.getText().toString();
+            if (!pin.matches("[0-9]{4}")) {
+                input.setError(getString(R.string.philips_pin_hint));
+                input.requestFocus();
+                return;
+            }
+            closePhilipsPinPanel();
+            completePhilipsPairing(tv, session, pin);
+        };
+        confirm.setOnClickListener(view -> submitPin.run());
+        input.setOnEditorActionListener((view, action, event) -> {
+            if (action != EditorInfo.IME_ACTION_DONE) return false;
+            submitPin.run();
+            return true;
+        });
+        philipsPinPanel.addView(confirm, createButtonLayoutParams());
+
+        Button cancel = createActionButton(getString(android.R.string.cancel), "#30363D");
+        cancel.setOnClickListener(view -> closePhilipsPinPanel());
+        philipsPinPanel.addView(cancel, createButtonLayoutParams());
+
+        dashboardSoftInputMode = getWindow().getAttributes().softInputMode;
+        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
+        rightCard.addView(philipsPinPanel);
+        input.requestFocus();
+
+        if (session.hasTimeout()) {
+            long remaining = session.remainingMillis();
+            TextView countdown = new TextView(this);
+            countdown.setText(getString(R.string.philips_pin_countdown, (remaining + 999) / 1000));
+            philipsPinPanel.addView(countdown, 2, createButtonLayoutParams());
+            philipsPinTimer = new CountDownTimer(remaining, 1000) {
+                @Override
+                public void onTick(long millis) {
+                    countdown.setText(getString(R.string.philips_pin_countdown, (millis + 999) / 1000));
                 }
-            })
-            .setNegativeButton("İptal", null)
-            .show();
+
+                @Override
+                public void onFinish() {
+                    closePhilipsPinPanel();
+                    Toast.makeText(MainActivity.this, R.string.philips_pin_expired, Toast.LENGTH_LONG).show();
+                }
+            }.start();
+        }
+    }
+
+    private void closePhilipsPinPanel() {
+        if (philipsPinTimer != null) {
+            philipsPinTimer.cancel();
+            philipsPinTimer = null;
+        }
+        getSystemService(InputMethodManager.class).hideSoftInputFromWindow(philipsPinPanel.getWindowToken(), 0);
+        rightCard.removeView(philipsPinPanel);
+        philipsPinPanel = null;
+        getWindow().setSoftInputMode(dashboardSoftInputMode);
+        dashboardControls.setVisibility(View.VISIBLE);
+        pairXtvButton.requestFocus();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (philipsPinTimer != null) philipsPinTimer.cancel();
+        super.onDestroy();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (philipsPinPanel != null) {
+            closePhilipsPinPanel();
+        } else {
+            super.onBackPressed();
+        }
     }
 }

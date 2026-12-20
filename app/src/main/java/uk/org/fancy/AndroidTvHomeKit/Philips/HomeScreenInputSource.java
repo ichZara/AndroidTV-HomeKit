@@ -1,7 +1,7 @@
 package uk.org.fancy.AndroidTvHomeKit.Philips;
 
 import android.util.Log;
-import uk.org.fancy.AndroidTvHomeKit.Philips.xtv.XTvHttp;
+import uk.org.fancy.AndroidTvHomeKit.R;
 
 public class HomeScreenInputSource extends InputSource {
     private static final String TAG = "HomeKit:HomeScreenInputSource";
@@ -18,7 +18,7 @@ public class HomeScreenInputSource extends InputSource {
     }
 
     public String getName() {
-        return "Ana Ekran";
+        return inputSourceManager.television.service.getString(R.string.home_screen);
     }
 
     public InputSourceTypes getInputSourceType() {
@@ -42,6 +42,6 @@ public class HomeScreenInputSource extends InputSource {
     }
 
     public void activate() {
-        inputSourceManager.television.keypress(XTvHttp.RemoteKey.HOME);
+        inputSourceManager.television.openHome();
     }
 }

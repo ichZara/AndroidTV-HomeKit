@@ -1,13 +1,18 @@
 package uk.org.fancy.AndroidTvHomeKit.Philips.Ambilight;
 
 import uk.org.fancy.AndroidTvHomeKit.PollThread;
+import uk.org.fancy.AndroidTvHomeKit.characteristics.ConfiguredName;
 import uk.org.fancy.AndroidTvHomeKit.Philips.Television;
 import uk.org.fancy.AndroidTvHomeKit.Philips.xtv.XTvAmbilightHttp;
+import uk.org.fancy.AndroidTvHomeKit.Philips.xtv.XTvAmbilightSettings;
 import java.util.concurrent.CompletableFuture;
 import java.util.Collections;
 import java.util.LinkedList;
 import java.util.List;
+import android.os.PowerManager;
+import android.os.SystemClock;
 import android.util.Log;
+import java.util.function.Supplier;
 import io.github.hapjava.HomekitCharacteristicChangeCallback;
 import io.github.hapjava.characteristics.Characteristic;
 import io.github.hapjava.impl.characteristics.common.Name;
@@ -20,10 +25,17 @@ public class Service implements io.github.hapjava.Service, PollThread.PollInterf
     private static final String TAG = "HomeKit:Ambilight.Service";
     private final Television television;
     private final XTvAmbilightHttp xtvambilight;
-    private boolean lastTvPowerState = false;
-    private boolean hasEnabledAmbilightAfterTvOff = false;
-    private XTvAmbilightHttp.Configuration lastEnabledConfiguration =
+    private final XTvAmbilightSettings settings;
+    private final PowerManager powerManager;
+    private volatile boolean knownPowerState;
+    private volatile String configuredName = "Ambilight";
+    private volatile HomekitCharacteristicChangeCallback nameCallback;
+    private CompletableFuture<Boolean> powerRead;
+    private long powerReadAt;
+    private CompletableFuture<?> pendingWrite = CompletableFuture.completedFuture(null);
+    private volatile XTvAmbilightHttp.Configuration lastEnabledConfiguration =
         new XTvAmbilightHttp.Configuration(XTvAmbilightHttp.VideoAlgorithm.STANDARD);
+    private volatile XTvAmbilightHttp.VideoAlgorithm lastVideoAlgorithm = XTvAmbilightHttp.VideoAlgorithm.STANDARD;
     private CompletableFuture<XTvAmbilightHttp.Configuration> lastConfigurationFuture = null;
     private long lastConfigurationTimestamp = 0;
     private XTvAmbilightHttp.Colour lastColour = new XTvAmbilightHttp.Colour(0, 0, 120);
@@ -45,6 +57,8 @@ public class Service implements io.github.hapjava.Service, PollThread.PollInterf
     public Service(Television television) {
         this.television = television;
         xtvambilight = television.xtvhttp.ambilight;
+        settings = new XTvAmbilightSettings(television.xtvhttp);
+        powerManager = television.service.getSystemService(PowerManager.class);
     }
   
     public String getType() {
@@ -54,8 +68,17 @@ public class Service implements io.github.hapjava.Service, PollThread.PollInterf
     public List<Characteristic> getCharacteristics() {
         List<Characteristic> characteristics = new LinkedList<>();
 
-        Characteristic name = new Name("Ambilight");
-        characteristics.add(name);
+        characteristics.add(new Name("Ambilight"));
+        characteristics.add(new ConfiguredName(
+            () -> CompletableFuture.completedFuture(configuredName),
+            value -> {
+                configuredName = value;
+                HomekitCharacteristicChangeCallback listener = nameCallback;
+                if (listener != null) listener.changed();
+            },
+            listener -> nameCallback = listener,
+            () -> nameCallback = null
+        ));
 
         Characteristic power = new PowerStateCharacteristic(
             () -> getPowerState(), v -> setPowerState(v),
@@ -113,79 +136,109 @@ public class Service implements io.github.hapjava.Service, PollThread.PollInterf
         return Collections.emptyList();
     }
 
-    private boolean getTvPowerState() {
-        return television.getPowerStateManager().getPowerState();
-    }
-
-    private CompletableFuture<XTvAmbilightHttp.Configuration> getConfiguration() {
-        long now = System.currentTimeMillis();
-        if (now <= (lastConfigurationTimestamp + 2000) && lastConfigurationFuture != null) {
+    private synchronized CompletableFuture<XTvAmbilightHttp.Configuration> getConfiguration() {
+        if (!television.xtvhttp.hasCredentials()) {
+            return CompletableFuture.completedFuture(lastEnabledConfiguration);
+        }
+        long now = SystemClock.elapsedRealtime();
+        if (now - lastConfigurationTimestamp < 2000 && lastConfigurationFuture != null) {
             return lastConfigurationFuture;
         }
 
         lastConfigurationTimestamp = now;
         return lastConfigurationFuture = xtvambilight.getConfiguration().thenApply(configuration -> {
-            if (configuration.style != XTvAmbilightHttp.Style.OFF) {
-                lastEnabledConfiguration = configuration;
-            }
-
-            if (configuration.style == XTvAmbilightHttp.Style.FOLLOW_COLOUR && configuration.isExpert) {
-                if (configuration.manualColour != null) lastColour = configuration.manualColour;
-                if (configuration.manualColourDelta != null) lastColourDelta = configuration.manualColourDelta;
-            }
-
+            if (configuration.style == XTvAmbilightHttp.Style.UNKNOWN) return lastEnabledConfiguration;
+            rememberConfiguration(configuration);
             return configuration;
-        }).exceptionally(err -> {
-            return new XTvAmbilightHttp.Configuration(XTvAmbilightHttp.Style.OFF);
-        });
+        }).exceptionally(error -> lastEnabledConfiguration);
     }
 
-    private CompletableFuture<Object> setConfiguration(XTvAmbilightHttp.Configuration configuration) {
-        if (!getTvPowerState() && configuration.style != XTvAmbilightHttp.Style.OFF) {
-            hasEnabledAmbilightAfterTvOff = true;
-        } else {
-            hasEnabledAmbilightAfterTvOff = false;
-        }
-
+    private void rememberConfiguration(XTvAmbilightHttp.Configuration configuration) {
         if (configuration.style != XTvAmbilightHttp.Style.OFF) {
             lastEnabledConfiguration = configuration;
         }
-
-        if (configuration.style == XTvAmbilightHttp.Style.FOLLOW_COLOUR && configuration.isExpert) {
-            lastColour = configuration.manualColour;
-            lastColourDelta = configuration.manualColourDelta;
+        if (configuration.style == XTvAmbilightHttp.Style.FOLLOW_VIDEO && configuration.videoAlgorithm != null) {
+            lastVideoAlgorithm = configuration.videoAlgorithm;
         }
-
-        return xtvambilight.setConfiguration(configuration);
-    }
-    private CompletableFuture<Object> setConfiguration(
-        XTvAmbilightHttp.Colour colour, XTvAmbilightHttp.Colour delta, int speed
-    ) {
-        return setConfiguration(new XTvAmbilightHttp.Configuration(colour, delta, speed));
+        if (configuration.style == XTvAmbilightHttp.Style.FOLLOW_COLOUR && configuration.isExpert) {
+            if (configuration.manualColour != null) lastColour = configuration.manualColour;
+            if (configuration.manualColourDelta != null) lastColourDelta = configuration.manualColourDelta;
+            lastColourSpeed = configuration.speed;
+        }
     }
 
-    public CompletableFuture<Boolean> getPowerState() {
-        return getConfiguration().thenApply(configuration -> {
-            if (configuration.style == XTvAmbilightHttp.Style.OFF) {
-                return false;
-            }
+    private synchronized void write(Supplier<CompletableFuture<?>> operation) {
+        pendingWrite = pendingWrite.handle((result, error) -> null)
+            .thenCompose(ignored -> operation.get())
+            .whenComplete((result, error) -> {
+                synchronized (this) {
+                    powerRead = null;
+                    lastConfigurationFuture = null;
+                }
+                if (error != null) Log.w(TAG, "Ambilight command failed", error);
+            });
+    }
 
-            return getTvPowerState() || hasEnabledAmbilightAfterTvOff;
-        });
+    private CompletableFuture<?> applyConfiguration(XTvAmbilightHttp.Configuration configuration) {
+        return xtvambilight.setConfiguration(configuration).thenRun(() -> rememberConfiguration(configuration));
+    }
+
+    private void setConfiguration(XTvAmbilightHttp.Configuration configuration) {
+        write(() -> applyConfiguration(configuration));
+    }
+
+    private void setConfiguration(XTvAmbilightHttp.Colour colour, XTvAmbilightHttp.Colour delta, int speed) {
+        setConfiguration(new XTvAmbilightHttp.Configuration(colour, delta, speed));
+    }
+
+    public synchronized CompletableFuture<Boolean> getPowerState() {
+        if (!television.xtvhttp.hasCredentials()) return CompletableFuture.completedFuture(false);
+
+        long now = SystemClock.elapsedRealtime();
+        if (powerRead != null && now - powerReadAt < 1000) return powerRead;
+        powerReadAt = now;
+        CompletableFuture<Boolean> nativePower = isTvInteractive() ? settings.getPower() : CompletableFuture.completedFuture(null);
+        powerRead = nativePower.exceptionally(error -> null)
+            .thenCompose(on -> {
+                if (on != null) return CompletableFuture.completedFuture(on);
+                return xtvambilight.getEnabledState().thenApply(state -> state == XTvAmbilightHttp.EnabledState.ON);
+            })
+            .thenApply(on -> knownPowerState = on)
+            .exceptionally(error -> knownPowerState);
+        return powerRead;
     }
 
     public void setPowerState(boolean on) {
-        if (on) {
-            setConfiguration(lastEnabledConfiguration);
-        } else {
-            if (getTvPowerState()) {
-                xtvambilight.setConfiguration(XTvAmbilightHttp.Style.OFF);
-            } else {
-                xtvambilight.setMode(XTvAmbilightHttp.Mode.INTERNAL);
-            }
+        Log.i(TAG, "Set Ambilight power " + on);
+        write(() -> sendPowerState(on));
+    }
 
-            hasEnabledAmbilightAfterTvOff = false;
-        }
+    private boolean isTvInteractive() {
+        return powerManager == null || powerManager.isInteractive();
+    }
+
+    private CompletableFuture<?> sendPowerState(boolean on) {
+        CompletableFuture<Boolean> nativePower = isTvInteractive() ? settings.setPower(on) : CompletableFuture.completedFuture(false);
+        return nativePower.exceptionally(error -> false)
+            .thenCompose(applied -> applied ? CompletableFuture.completedFuture(null) : sendLegacyPowerState(on))
+            .thenRun(() -> knownPowerState = on);
+    }
+
+    private CompletableFuture<?> sendLegacyPowerState(boolean on) {
+        XTvAmbilightHttp.EnabledState target = on ? XTvAmbilightHttp.EnabledState.ON : XTvAmbilightHttp.EnabledState.OFF;
+        return xtvambilight.setEnabledState(target)
+            .handle((result, error) -> error == null
+                ? CompletableFuture.completedFuture(result)
+                : xtvambilight.setConfiguration(on ? lastEnabledConfiguration
+                    : new XTvAmbilightHttp.Configuration(XTvAmbilightHttp.Style.OFF)))
+            .thenCompose(result -> result);
+    }
+
+    public void followVideo() {
+        XTvAmbilightHttp.Configuration configuration = new XTvAmbilightHttp.Configuration(lastVideoAlgorithm);
+        write(() -> xtvambilight.setMode(XTvAmbilightHttp.Mode.INTERNAL)
+            .thenCompose(ignored -> applyConfiguration(configuration))
+            .thenCompose(ignored -> sendPowerState(true)));
     }
 
     public CompletableFuture<Integer> getColourSync() {
@@ -298,18 +351,27 @@ public class Service implements io.github.hapjava.Service, PollThread.PollInterf
     }
 
     public CompletableFuture<Integer> getBrightness() {
-        return getConfiguration().thenApply(configuration -> {
-            int brightness = range(lastColour.brightness, 120, 100);
-            return brightness > 100 ? 100 : brightness;
-        });
+        if (!television.xtvhttp.hasCredentials()) return CompletableFuture.completedFuture(0);
+        return settings.getBrightness().exceptionally(error -> null)
+            .thenCompose(brightness -> brightness != null
+                ? CompletableFuture.completedFuture(brightness)
+                : getConfiguration().thenApply(configuration -> Math.min(100, range(lastColour.brightness, 120, 100))));
     }
 
     public void setBrightness(int brightness) {
-        Log.i(TAG, "Setting Ambilight brightness " + Integer.toString(brightness));
-        lastColour = new XTvAmbilightHttp.Colour(lastColour.hue, lastColour.saturation, range(brightness, 100, 120));
-        setConfiguration(lastColour, lastColourDelta, lastColourSpeed);
-
-        if (brightnessCallback != null) brightnessCallback.changed();
+        Log.i(TAG, "Setting Ambilight brightness " + brightness);
+        write(() -> settings.setBrightness(brightness).exceptionally(error -> false)
+            .thenCompose(applied -> {
+                if (applied) return CompletableFuture.completedFuture(null);
+                XTvAmbilightHttp.Colour colour = new XTvAmbilightHttp.Colour(
+                    lastColour.hue, lastColour.saturation, range(brightness, 100, 120));
+                return applyConfiguration(new XTvAmbilightHttp.Configuration(colour, lastColourDelta, lastColourSpeed));
+            }).thenCompose(result -> {
+                if (brightness == 0) return CompletableFuture.completedFuture(null);
+                return getPowerState().thenCompose(on -> on
+                    ? CompletableFuture.completedFuture(null)
+                    : sendPowerState(true));
+            }));
     }
 
     public CompletableFuture<Double> getHue() {

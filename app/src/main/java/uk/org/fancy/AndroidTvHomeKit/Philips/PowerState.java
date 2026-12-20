@@ -1,7 +1,6 @@
 package uk.org.fancy.AndroidTvHomeKit.Philips;
 
 import java.util.concurrent.TimeUnit;
-import android.content.Context;
 import android.os.PowerManager;
 import android.util.Log;
 import uk.org.fancy.AndroidTvHomeKit.PowerStateInterface;
@@ -21,23 +20,26 @@ public class PowerState implements PowerStateInterface, PollThread.PollInterface
 
     public boolean getPowerState() {
         try {
+            if (!television.xtvhttp.hasCredentials()) return isInteractive();
             XTvHttp.PowerState state = television.xtvhttp.getPowerState().get(3, TimeUnit.SECONDS);
             return state == XTvHttp.PowerState.ON;
         } catch (Exception e) {
-            try {
-                PowerManager pm = (PowerManager) television.service.getSystemService(Context.POWER_SERVICE);
-                if (pm != null) return pm.isInteractive();
-            } catch (Exception ignored) {
-            }
-            Log.i(TAG, "Error getting power state: " + e.toString());
-            return false;
+            return isInteractive();
         }
+    }
+
+    private boolean isInteractive() {
+        PowerManager powerManager = television.service.getSystemService(PowerManager.class);
+        return powerManager != null && powerManager.isInteractive();
     }
 
     public void setPowerState(boolean on) {
         Log.i(TAG, "Set power state " + on);
 
-        television.xtvhttp.setPowerState(on ? XTvHttp.PowerState.ON : XTvHttp.PowerState.STANDBY);
+        television.xtvhttp.setPowerState(on ? XTvHttp.PowerState.ON : XTvHttp.PowerState.STANDBY)
+            .whenComplete((ignored, error) -> {
+                if (error != null) Log.w(TAG, "Philips did not accept the power command", error);
+            });
     }
 
     public void onSubscribe(HomekitCharacteristicChangeCallback _callback) {

@@ -42,7 +42,8 @@ You do **not** need a Raspberry Pi, Mac, Homebridge, or Home Assistant server ru
 1. **Apple Home App (iOS, iPadOS, macOS, watchOS):**
    - **Power (Standby):** Turn your TV on or off (Sleep / Wake).
    - **Input Switching:** Switch between HDMI ports, TV tuner, and installed streaming apps (Netflix, YouTube, Prime Video, etc.).
-   - **Ambilight (Philips TVs):** Automatically detected and exposed as an independent Apple Home Lightbulb (Power, Brightness, Color Hue & Saturation).
+   - **Ambilight (supported Philips TVs):** Adjust power, brightness and color, or restore Follow Video to match the picture.
+   - **TV Volume:** Adjust the volume from a slider in the television accessory.
 2. **Apple TV Remote (iOS Control Center):**
    - Swipe down from the top-right corner of your iPhone to open the Control Center, tap the Remote icon, and select your TV.
    - Use the D-Pad, OK, Back, and Play/Pause buttons to navigate TV menus without needing your physical remote.
@@ -51,6 +52,7 @@ You do **not** need a Raspberry Pi, Mac, Homebridge, or Home Assistant server ru
 ## Compatibility & Hardware Disclaimer
 - **Verified & Tested Hardware:**  
   **Philips 58PUS8507/12 (58PUS8507/62, Android TV 11)** — Apple Home pairing, iPhone Remote widget, volume rockers, HDMI input switching, and Ambilight color/brightness control are confirmed fully working.
+- **Philips The Xtra 65PML9118/78 (Google TV, Android 14):** Preview builds were verified for Apple Home pairing, repeated HDMI and app selection, remote navigation and Ambilight brightness. The availability of Philips controls depends on the firmware.
 - **General Compatibility:**  
   Designed for all devices running Android TV 9 through 14 (Sony, TCL, Xiaomi Mi Box / TV Stick, Chromecast with Google TV, Onn, Philips, etc.).  
   > [!IMPORTANT]
@@ -87,7 +89,7 @@ You do **not** need a Raspberry Pi, Mac, Homebridge, or Home Assistant server ru
 #### Option B: Building from Source Code
 If you want to compile the project yourself:
 ```bash
-git clone https://github.com/ichZara/AndroidTV-HomeKit.git
+git clone --recurse-submodules https://github.com/ichZara/AndroidTV-HomeKit.git
 cd AndroidTV-HomeKit
 ./gradlew assembleDebug
 adb connect <TV_IP_ADDRESS>:5555
@@ -96,9 +98,11 @@ adb shell am start -n uk.org.fancy.AndroidTvHomeKit/.MainActivity
 ```
 
 ### Step 3: Pair with Apple Home on iPhone / iPad
+
+On Philips TVs, use **Advanced Philips pairing** in the TV app for the remote and Ambilight. If Android blocks HDMI or app launches while HomeKit TV is in the background, use **Allow app and HDMI shortcuts** in the TV app to open the system permission screen.
 1. Open the **Home** app on your iPhone or iPad.
 2. Tap the **+** button in the top-right corner and select **Add Accessory**.
-3. Point your camera at the QR code displayed on your TV screen (or enter the 8-digit setup PIN shown beneath it, e.g. `031-45-154`).
+3. Point your camera at the QR code displayed on your TV screen (or enter the 8-digit setup PIN shown beneath it).
 4. Follow the on-screen prompts to name your TV and assign it to a room. You are all set!
 
 ---
@@ -193,7 +197,7 @@ adb shell am start -n uk.org.fancy.AndroidTvHomeKit/.MainActivity
 ### 3. iPhone / iPad'den Ev Uygulamasına Ekleme
 1. iPhone'unuzda **Ev (Home)** uygulamasını açın.
 2. Sağ üstteki **+** simgesine dokunup **Aksesuar Ekle** seçeneğini seçin.
-3. Televizyon ekranında açılan QR kodu kameranızla okutun (veya ekrandaki `031-45-154` PIN kodunu girin).
+3. Televizyon ekranında açılan QR kodu kameranızla okutun (veya ekrandaki PIN kodunu girin).
 4. TV adını ve bulunduğu odayı seçin. Kurulum tamamlandı!
 
 ---

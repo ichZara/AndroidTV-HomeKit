@@ -16,7 +16,7 @@ import org.asynchttpclient.Response;
 
 public class XTvAmbilightHttp {
     private final static String TAG = "HomeKit:XTvAmbilightHttp";
-    final static String baseUrl = XTvHttp.secureBaseUrl + "ambilight/";
+    private static final String PATH = "ambilight/";
     private final XTvHttp xtvhttp;
 
     public XTvAmbilightHttp(XTvHttp xtvhttp) {
@@ -60,7 +60,7 @@ public class XTvAmbilightHttp {
     }
 
     public CompletableFuture<Topology> getTopology() {
-        return this.get(baseUrl + "topology").thenApply(response -> {
+        return this.get(PATH + "topology").thenApply(response -> {
             String body = response.getResponseBody();
             return new Topology(Json.createReader(new StringReader(body)).readObject());
         });
@@ -96,7 +96,7 @@ public class XTvAmbilightHttp {
     }
 
     public CompletableFuture<List<SupportedStyle>> getSupportedStyles() {
-        return this.get(baseUrl + "supportedstyles").thenApply(response -> {
+        return this.get(PATH + "supportedstyles").thenApply(response -> {
             String body = response.getResponseBody();
             JsonArray supportedStylesArray = Json.createReader(new StringReader(body)).readObject()
                 .getJsonArray("supportedStyles");
@@ -119,7 +119,7 @@ public class XTvAmbilightHttp {
     }
 
     public CompletableFuture<EnabledState> getEnabledState() {
-        return this.get(baseUrl + "power").thenApply(response -> {
+        return this.get(PATH + "power").thenApply(response -> {
             String body = response.getResponseBody();
             Log.d(TAG, "Got /power response " + body);
             JsonObject powerstate = Json.createReader(new StringReader(body)).readObject();
@@ -132,7 +132,7 @@ public class XTvAmbilightHttp {
     }
 
     public CompletableFuture<Object> setEnabledState(EnabledState enabled) {
-        return this.post(baseUrl + "power", Json.createObjectBuilder()
+        return this.post(PATH + "power", Json.createObjectBuilder()
             .add("power", enabled == EnabledState.ON ? "On" : "Off")
             .build()
         ).thenApply(response -> {
@@ -190,7 +190,7 @@ public class XTvAmbilightHttp {
     }
 
     public CompletableFuture<List<ProcessedColoursLayer>> getProcessedColours() {
-        return this.get(baseUrl + "processed").thenApply(response -> {
+        return this.get(PATH + "processed").thenApply(response -> {
             String body = response.getResponseBody();
             JsonObject processedColoursObject = Json.createReader(new StringReader(body)).readObject();
 
@@ -209,7 +209,7 @@ public class XTvAmbilightHttp {
     }
 
     public CompletableFuture<List<ProcessedColoursLayer>> getMeasuredColours() {
-        return this.get(baseUrl + "measured").thenApply(response -> {
+        return this.get(PATH + "measured").thenApply(response -> {
             String body = response.getResponseBody();
             JsonObject processedColoursObject = Json.createReader(new StringReader(body)).readObject();
 
@@ -228,7 +228,7 @@ public class XTvAmbilightHttp {
     }
 
     public CompletableFuture<List<ProcessedColoursLayer>> getCachedColours() {
-        return this.get(baseUrl + "cached").thenApply(response -> {
+        return this.get(PATH + "cached").thenApply(response -> {
             String body = response.getResponseBody();
             JsonObject processedColoursObject = Json.createReader(new StringReader(body)).readObject();
 
@@ -374,7 +374,7 @@ public class XTvAmbilightHttp {
         }
 
         public Configuration(JsonObject configuration) {
-            switch (configuration.getString("styleName", "OFF")) {
+            switch (configuration.getString("styleName", "")) {
                 case "OFF": style = Style.OFF; break;
                 case "FOLLOW_VIDEO": style = Style.FOLLOW_VIDEO; break;
                 case "FOLLOW_AUDIO": style = Style.FOLLOW_AUDIO; break;
@@ -423,8 +423,10 @@ public class XTvAmbilightHttp {
 
             if (style == Style.FOLLOW_COLOUR && isExpert && configuration.containsKey("colorSettings")) {
                 JsonObject colours = configuration.getJsonObject("colorSettings");
-                manualColour = new Colour(colours.getJsonObject("color"));
-                manualColourDelta = new Colour(colours.getJsonObject("colorDelta"));
+                JsonObject selected = colours.getJsonObject("color");
+                JsonObject delta = colours.getJsonObject("colorDelta");
+                manualColour = selected == null ? null : new Colour(selected);
+                manualColourDelta = delta == null ? null : new Colour(delta);
                 speed = colours.getInt("speed", 0);
             } else {
                 manualColour = null;
@@ -517,7 +519,7 @@ public class XTvAmbilightHttp {
     }
 
     public CompletableFuture<Configuration> getConfiguration() {
-        return this.get(baseUrl + "currentconfiguration").thenApply(response -> {
+        return this.get(PATH + "currentconfiguration").thenApply(response -> {
             String body = response.getResponseBody();
             return new Configuration(Json.createReader(new StringReader(body)).readObject());
         });
@@ -528,7 +530,7 @@ public class XTvAmbilightHttp {
         Json.createWriter(writer).write(configuration.toJsonObject());
         Log.i(TAG, "Setting configuration: " + writer.toString());
 
-        return this.post(baseUrl + "currentconfiguration", configuration.toJsonObject()).thenApply(response -> {
+        return this.post(PATH + "currentconfiguration", configuration.toJsonObject()).thenApply(response -> {
             Log.d(TAG, "POST /currentconfiguration response " + response.getResponseBody());
             return null;
         });
@@ -568,7 +570,7 @@ public class XTvAmbilightHttp {
     }
 
     public CompletableFuture<Mode> getMode() {
-        return this.get(baseUrl + "mode").thenApply(response -> {
+        return this.get(PATH + "mode").thenApply(response -> {
             String body = response.getResponseBody();
             Log.d(TAG, "Got /mode response " + body);
             JsonObject mode = Json.createReader(new StringReader(body)).readObject();
@@ -583,7 +585,7 @@ public class XTvAmbilightHttp {
     }
 
     public CompletableFuture<Object> setMode(Mode mode) {
-        return this.post(baseUrl + "mode", Json.createObjectBuilder()
+        return this.post(PATH + "mode", Json.createObjectBuilder()
             .add("mode", mode == Mode.MANUAL ? "manual" :
                 mode == Mode.EXPERT ? "expert" :
                 mode == Mode.LOUNGE ? "lounge" :

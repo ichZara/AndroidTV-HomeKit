@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">HomeKit TV</string>
+    <string name="dashboard_title">%1$s · %2$s</string>
+    <string name="setup_code">Apple Home setup code</string>
+    <string name="setup_instructions">On your iPhone or iPad, open Home, select Add Accessory and scan this code.</string>
+    <string name="service_starting">Starting HomeKit…</string>
+    <string name="service_running">HomeKit is running on port %1$d</string>
+    <string name="homekit_paired">Paired with Apple Home</string>
+    <string name="homekit_unpaired">Ready to add in Apple Home</string>
+    <string name="philips_checking">Checking the Philips connection…</string>
+    <string name="philips_paired">Advanced Philips pairing is set up</string>
+    <string name="philips_unpaired">Use advanced pairing to enable the remote, power and Ambilight.</string>
+    <string name="philips_pair">Advanced Philips pairing</string>
+    <string name="philips_pair_request">Requesting a PIN from the Philips TV…</string>
+    <string name="philips_pair_error">The Philips TV did not start pairing. Try again.</string>
+    <string name="philips_pair_done">Philips TV paired</string>
+    <string name="philips_pin_title">Philips TV PIN</string>
+    <string name="philips_pin_message">Watch for the Philips notification on the TV and enter its four-digit PIN here.</string>
+    <string name="philips_pin_hint">Four-digit PIN</string>
+    <string name="philips_pin_error">The TV did not accept the PIN. Start advanced pairing again.</string>
+    <string name="homekit_reset">Reset Apple Home pairing</string>
+    <string name="homekit_reset_done">Pairing reset. Add the TV again in Apple Home.</string>
+    <string name="notification_channel">HomeKit TV service</string>
+    <string name="home_screen">Google TV Home</string>
+    <string name="dashboard_tv_name">%1$s (%2$s)</string>
+    <string name="dashboard_status">%1$s\n%2$s</string>
+    <string name="philips_pin_expired">The PIN expired. Start advanced pairing again to get a new code.</string>
+    <string name="philips_pin_countdown">Time to confirm %1$d s</string>
+    <string name="philips_confirm_error">Unable to confirm pairing with the TV. Start advanced pairing again.</string>
+    <string name="ambilight_follow_video">Ambilight Follow Video</string>
+    <string name="allow_input_shortcuts">Allow app and HDMI shortcuts</string>
+    <string name="input_permission_unavailable">Open Apps in the TV settings and allow HomeKit TV to display over other apps.</string>
+    <string name="tv_volume">TV Volume</string>
+</resources>

@@ -1,15 +1,12 @@
 package uk.org.fancy.AndroidTvHomeKit;
 
 import android.util.Log;
-import java.util.Collection;
-import java.util.Collections;
-import java.util.List;
-import java.util.LinkedList;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 public class PollThread extends Thread {
     private static final String TAG = "HomeKit:PollThread";
-    private boolean run = false;
-    private final LinkedList<PollInterface> pollList = new LinkedList<PollInterface>();
+    private volatile boolean shouldStop;
+    private final CopyOnWriteArrayList<PollInterface> pollList = new CopyOnWriteArrayList<>();
 
     public PollThread() {
         super();
@@ -19,22 +16,15 @@ public class PollThread extends Thread {
     public void run() {
         Log.i(TAG, "Starting poll thread");
 
-        run = true;
-
-        while (run) {
+        while (!shouldStop) {
             try {
                 Thread.sleep(1000);
             } catch (InterruptedException e) {
                 Log.e(TAG, "Interrupted", e);
             }
-            if (!run) break;
+            if (shouldStop) break;
 
-            LinkedList<PollInterface> toPoll;
-            synchronized (pollList) {
-                toPoll = (LinkedList<PollInterface>) pollList.clone();
-            }
-
-            for (PollInterface poll: toPoll) {
+            for (PollInterface poll: pollList) {
                 try {
                     poll.poll();
                 } catch (Throwable e) {
@@ -46,20 +36,19 @@ public class PollThread extends Thread {
         Log.i(TAG, "Poll thread completed");
     }
 
-    public synchronized void setShouldStop() {
-        Log.i(TAG, "Waiting for poll thread to complete");
-        run = false;
+    public void setShouldStop() {
+        shouldStop = true;
     }
 
     public interface PollInterface {
         public void poll() throws Exception;
     }
 
-    public synchronized void add(PollInterface poll) {
-        pollList.add(poll);
+    public void add(PollInterface poll) {
+        pollList.addIfAbsent(poll);
     }
 
-    public synchronized void remove(PollInterface poll) {
+    public void remove(PollInterface poll) {
         pollList.remove(poll);
     }
 }

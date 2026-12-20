@@ -7,10 +7,13 @@ import java.util.Collections;
 import java.util.List;
 import java.util.LinkedList;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
 import android.util.Log;
+import uk.org.fancy.AndroidTvHomeKit.ActionSwitchService;
 import uk.org.fancy.AndroidTvHomeKit.HomeKitService;
+import uk.org.fancy.AndroidTvHomeKit.R;
 import uk.org.fancy.AndroidTvHomeKit.TelevisionInterface;
 import uk.org.fancy.AndroidTvHomeKit.Philips.xtv.XTvHttp;
 import io.github.hapjava.Service;
@@ -31,6 +34,7 @@ public class Television implements TelevisionInterface,
     private final PowerState powerStateManager;
     private final InputSourceManager inputSourceManager;
     private final TelevisionSpeaker speaker;
+    private CompletableFuture<Object> pendingKey = CompletableFuture.completedFuture(null);
     private String name = (Build.MODEL != null ? Build.MODEL : "Android TV") + " HomeKit";
     private final String manufacturer = Build.MANUFACTURER != null ? Build.MANUFACTURER : "Android";
     private String model = Build.MODEL != null ? Build.MODEL : "Android TV";
@@ -42,7 +46,7 @@ public class Television implements TelevisionInterface,
         SharedPreferences prefs = service.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         String user = prefs.getString(PREF_XTV_USER, DEFAULT_USER);
         String pass = prefs.getString(PREF_XTV_PASS, DEFAULT_PASS);
-        xtvhttp = new XTvHttp(user, pass);
+        xtvhttp = new XTvHttp(service, user, pass);
         powerStateManager = new PowerState(this);
         inputSourceManager = new InputSourceManager(this);
         speaker = new TelevisionSpeaker(this);
@@ -57,7 +61,6 @@ public class Television implements TelevisionInterface,
             .putString(PREF_XTV_USER, username)
             .putString(PREF_XTV_PASS, password)
             .apply();
-        loadSystemDetails();
     }
 
     public void loadSystemDetails() {
@@ -113,8 +116,12 @@ public class Television implements TelevisionInterface,
     public List<Service> getAdditionalServices() {
         List<Service> services = new LinkedList<Service>();
 
-        Service ambilight = new uk.org.fancy.AndroidTvHomeKit.Philips.Ambilight.Service(this);
+        uk.org.fancy.AndroidTvHomeKit.Philips.Ambilight.Service ambilight =
+            new uk.org.fancy.AndroidTvHomeKit.Philips.Ambilight.Service(this);
         services.add(ambilight);
+        services.add(new ActionSwitchService("ambilight:follow-video",
+            service.getString(R.string.ambilight_follow_video), ambilight::followVideo));
+        services.add(new VolumeDimmerService(service.getString(R.string.tv_volume), speaker));
 
         return Collections.unmodifiableList(services);
     }
@@ -131,21 +138,50 @@ public class Television implements TelevisionInterface,
         return speaker;
     }
 
-    public CompletableFuture<Object> keypress(String key) {
-        return xtvhttp.keypress(key);
+    public synchronized CompletableFuture<Object> keypress(String key) {
+        pendingKey = pendingKey.handle((result, error) -> null)
+            .thenCompose(ignored -> {
+                if (xtvhttp.hasCredentials()) {
+                    return xtvhttp.keypress(key);
+                }
+                CompletableFuture<Object> unavailable = new CompletableFuture<>();
+                unavailable.completeExceptionally(new IllegalStateException("Advanced Philips pairing is required"));
+                return unavailable;
+            });
+        return pendingKey;
+    }
+
+    public void openHome() {
+        keypress(XTvHttp.RemoteKey.HOME).exceptionally(error -> {
+            launchAndroidActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME));
+            return null;
+        });
+    }
+
+    public void launchAndroidActivity(Intent intent) {
+        try {
+            service.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (RuntimeException error) {
+            Log.w(TAG, "Android could not launch " + intent.getComponent(), error);
+        }
     }
 
     public void sendRemoteKey(RemoteKey hapkey) {
         if (hapkey == null) return;
-        Log.i(TAG, "Send remote key " + hapkey.toString());
-
-        String key = getXTvRemoteKey(hapkey);
-        if (key == null) {
-            Log.e(TAG, "Invalid remote key " + hapkey.toString());
+        if (hapkey == RemoteKey.INFORMATION) {
+            openHome();
             return;
         }
 
-        keypress(key);
+        String key = getXTvRemoteKey(hapkey);
+        if (key != null) {
+            Log.i(TAG, "Send remote key " + hapkey);
+            keypress(key).whenComplete((result, error) -> {
+                if (error != null) {
+                    Log.w(TAG, "Philips did not accept remote key " + hapkey, error);
+                }
+            });
+        }
     }
 
     private String getXTvRemoteKey(RemoteKey key) {
@@ -172,8 +208,6 @@ public class Television implements TelevisionInterface,
                 return XTvHttp.RemoteKey.EXIT;
             case PLAY_PAUSE:
                 return XTvHttp.RemoteKey.PLAY_PAUSE;
-            case INFORMATION:
-                return XTvHttp.RemoteKey.INFO;
         }
     }
 }

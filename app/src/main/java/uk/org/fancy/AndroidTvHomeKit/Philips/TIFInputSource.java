@@ -90,6 +90,6 @@ public class TIFInputSource extends InputSource implements TIFInputSourceInterfa
             intent.setData(sourceUri4);
         }
 
-        inputSourceManager.television.service.startActivity(intent);
+        inputSourceManager.television.launchAndroidActivity(intent);
     }
 }

@@ -1,7 +1,7 @@
 package uk.org.fancy.AndroidTvHomeKit.Philips;
 
 import java.util.concurrent.CompletableFuture;
-import android.content.Context;
+import java.util.concurrent.CopyOnWriteArraySet;
 import android.media.AudioManager;
 import android.util.Log;
 import uk.org.fancy.AndroidTvHomeKit.TelevisionSpeakerInterface;
@@ -14,10 +14,12 @@ public class TelevisionSpeaker implements TelevisionSpeakerInterface,
         TelevisionSpeakerInterface.AbsoluteVolumeInterface {
     private static final String TAG = "HomeKit:TelevisionSpeaker";
     private final Television television;
-    private int MINIMUM_VOLUME = 0;
-    private int MAXIMUM_VOLUME = 60;
+    private final AudioManager audioManager;
+    private CompletableFuture<Object> volumeWrite = CompletableFuture.completedFuture(null);
 
-    private HomekitCharacteristicChangeCallback muteCallback = null;
+    private final CopyOnWriteArraySet<HomekitCharacteristicChangeCallback> muteListeners = new CopyOnWriteArraySet<>();
+    private final CopyOnWriteArraySet<HomekitCharacteristicChangeCallback> volumeListeners = new CopyOnWriteArraySet<>();
+    private HomekitCharacteristicChangeCallback muteCallback;
     private boolean lastMuteState = false;
     private PollThread.PollInterface pollMute = new PollThread.PollInterface() {
         public void poll() throws Exception {
@@ -26,7 +28,7 @@ public class TelevisionSpeaker implements TelevisionSpeakerInterface,
 
             if (mute != muteState) {
                 Log.i(TAG, "Mute state changed; now " + mute);
-                if (muteCallback != null) muteCallback.changed();
+                for (HomekitCharacteristicChangeCallback listener : muteListeners) listener.changed();
                 lastMuteState = mute;
             }
         }
@@ -34,6 +36,7 @@ public class TelevisionSpeaker implements TelevisionSpeakerInterface,
 
     private HomekitCharacteristicChangeCallback volumeCallback = null;
     private int lastVolume = 0;
+    private volatile int lastAudibleVolume = 5;
     private PollThread.PollInterface pollVolume = new PollThread.PollInterface() {
         public void poll() throws Exception {
             int oldVolume = lastVolume;
@@ -41,7 +44,7 @@ public class TelevisionSpeaker implements TelevisionSpeakerInterface,
 
             if (volume != oldVolume) {
                 Log.i(TAG, "Volume changed; now " + volume);
-                if (volumeCallback != null) volumeCallback.changed();
+                for (HomekitCharacteristicChangeCallback listener : volumeListeners) listener.changed();
                 lastVolume = volume;
             }
         }
@@ -49,35 +52,56 @@ public class TelevisionSpeaker implements TelevisionSpeakerInterface,
 
     public TelevisionSpeaker(Television _television) {
         television = _television;
+        audioManager = television.service.getSystemService(AudioManager.class);
     }
 
     public CompletableFuture<Boolean> getMute() {
-        return television.xtvhttp.getMute().exceptionally(err -> {
-            try {
-                AudioManager am = (AudioManager) television.service.getSystemService(Context.AUDIO_SERVICE);
-                if (am != null) return am.isStreamMute(AudioManager.STREAM_MUSIC);
-            } catch (Exception ignored) {
-            }
-            return lastMuteState;
-        }).thenApply(mute -> {
-            lastMuteState = mute;
-            return mute;
-        });
+        if (television.xtvhttp.hasCredentials()) {
+            return television.xtvhttp.getMute().exceptionally(error -> getLocalMute());
+        }
+        return CompletableFuture.completedFuture(getLocalMute());
     }
 
-    public void setMute(boolean mute) {
-        Log.i(TAG, "Set mute: " + (mute ? "true" : "false"));
-        television.xtvhttp.setMute(mute);
+    private boolean getLocalMute() {
+        return audioManager != null ? audioManager.isStreamMute(AudioManager.STREAM_MUSIC) : lastMuteState;
+    }
+
+    public synchronized void setMute(boolean mute) {
+        if (!television.xtvhttp.hasCredentials()) {
+            setLocalMute(mute);
+            return;
+        }
+        volumeWrite = volumeWrite.handle((result, error) -> null)
+            .thenCompose(ignored -> television.xtvhttp.setMute(mute))
+            .exceptionally(error -> {
+                setLocalMute(mute);
+                return null;
+            });
+    }
+
+    private void setLocalMute(boolean mute) {
+        adjustLocalVolume(mute ? AudioManager.ADJUST_MUTE : AudioManager.ADJUST_UNMUTE);
     }
 
     public void onMuteSubscribe(HomekitCharacteristicChangeCallback callback) {
+        onMuteUnsubscribe();
         muteCallback = callback;
-        television.service.pollThread.add(pollMute);
+        addMuteListener(callback);
     }
 
     public void onMuteUnsubscribe() {
-        television.service.pollThread.remove(pollMute);
+        if (muteCallback != null) removeMuteListener(muteCallback);
         muteCallback = null;
+    }
+
+    public synchronized void addMuteListener(HomekitCharacteristicChangeCallback listener) {
+        muteListeners.add(listener);
+        television.service.pollThread.add(pollMute);
+    }
+
+    public synchronized void removeMuteListener(HomekitCharacteristicChangeCallback listener) {
+        muteListeners.remove(listener);
+        if (muteListeners.isEmpty()) television.service.pollThread.remove(pollMute);
     }
 
     public VolumeControlType getVolumeControlType() {
@@ -85,51 +109,119 @@ public class TelevisionSpeaker implements TelevisionSpeakerInterface,
     }
 
     public void incrementVolume() {
-        television.keypress(XTvHttp.RemoteKey.VOLUME_UP);
+        adjustVolume(XTvHttp.RemoteKey.VOLUME_UP, AudioManager.ADJUST_RAISE);
     }
 
     public void decrementVolume() {
-        television.keypress(XTvHttp.RemoteKey.VOLUME_DOWN);
+        adjustVolume(XTvHttp.RemoteKey.VOLUME_DOWN, AudioManager.ADJUST_LOWER);
+    }
+
+    private synchronized void adjustVolume(String key, int direction) {
+        if (!television.xtvhttp.hasCredentials()) {
+            adjustLocalVolume(direction);
+            return;
+        }
+        volumeWrite = volumeWrite.handle((result, error) -> null)
+            .thenCompose(ignored -> television.xtvhttp.getAudioSettings())
+            .thenCompose(audio -> {
+                if (audio.MAXIMUM_VOLUME <= audio.MINIMUM_VOLUME) return television.keypress(key);
+                int change = direction == AudioManager.ADJUST_RAISE ? 1 : -1;
+                int target = Math.min(audio.MAXIMUM_VOLUME, Math.max(audio.MINIMUM_VOLUME, audio.volume + change));
+                Log.i(TAG, "Adjust TV volume to " + target);
+                return television.xtvhttp.setAudioSettings(false, target);
+            })
+            .exceptionally(error -> {
+                Log.w(TAG, "Philips volume command failed, trying Android audio", error);
+                adjustLocalVolume(direction);
+                return null;
+            });
+    }
+
+    private void adjustLocalVolume(int direction) {
+        if (audioManager != null && !audioManager.isVolumeFixed()) {
+            audioManager.adjustStreamVolume(AudioManager.STREAM_MUSIC, direction, AudioManager.FLAG_SHOW_UI);
+        }
     }
 
     public CompletableFuture<Integer> getVolume() {
-        return television.xtvhttp.getAudioSettings().thenApply(audio -> {
-            MINIMUM_VOLUME = audio.MINIMUM_VOLUME;
-            MAXIMUM_VOLUME = audio.MAXIMUM_VOLUME > 0 ? audio.MAXIMUM_VOLUME : 60;
-
-            int v = (int) (((((float) audio.volume - MINIMUM_VOLUME) / MAXIMUM_VOLUME) * 100) + MINIMUM_VOLUME);
-            if (v < 0) v = 0;
-            if (v > 100) v = 100;
-
-            lastVolume = v;
-            return v;
-        }).exceptionally(err -> {
-            try {
-                AudioManager am = (AudioManager) television.service.getSystemService(Context.AUDIO_SERVICE);
-                if (am != null) {
-                    int max = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
-                    int cur = am.getStreamVolume(AudioManager.STREAM_MUSIC);
-                    if (max > 0) return (cur * 100) / max;
-                }
-            } catch (Exception ignored) {
-            }
-            return lastVolume;
+        CompletableFuture<Integer> result = television.xtvhttp.hasCredentials()
+            ? television.xtvhttp.getAudioSettings().thenApply(audio -> {
+                int range = audio.MAXIMUM_VOLUME - audio.MINIMUM_VOLUME;
+                return range > 0
+                    ? Math.max(0, Math.min(100, Math.round((audio.volume - audio.MINIMUM_VOLUME) * 100f / range)))
+                    : getLocalVolume();
+            }).exceptionally(error -> getLocalVolume())
+            : CompletableFuture.completedFuture(getLocalVolume());
+        return result.thenApply(volume -> {
+            if (volume > 0) lastAudibleVolume = volume;
+            return volume;
         });
     }
 
+    private int getLocalVolume() {
+        if (audioManager == null) return lastVolume;
+        int max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+        return max > 0 ? Math.round(audioManager.getStreamVolume(AudioManager.STREAM_MUSIC) * 100f / max) : lastVolume;
+    }
+
     public void setVolume(int volume) {
-        int v = (int) (((((float) volume - MINIMUM_VOLUME) / 100) * MAXIMUM_VOLUME) + MINIMUM_VOLUME);
-        Log.i(TAG, "Set volume: " + Integer.toString(volume) + "; " + Integer.toString(v));
-        television.xtvhttp.setVolume(v);
+        setAbsoluteVolume(volume, null);
+    }
+
+    public void setDimmerVolume(int volume) {
+        setAbsoluteVolume(volume, volume == 0);
+    }
+
+    public void setDimmerEnabled(boolean enabled) {
+        if (enabled) setAbsoluteVolume(lastAudibleVolume, false);
+        else setMute(true);
+    }
+
+    private synchronized void setAbsoluteVolume(int volume, Boolean muted) {
+        if (volume > 0) lastAudibleVolume = volume;
+        if (!television.xtvhttp.hasCredentials()) {
+            setLocalVolume(volume);
+            if (muted != null) setLocalMute(muted);
+            return;
+        }
+        volumeWrite = volumeWrite.handle((result, error) -> null)
+            .thenCompose(ignored -> television.xtvhttp.getAudioSettings())
+            .thenCompose(audio -> {
+                int target = audio.MINIMUM_VOLUME + Math.round((audio.MAXIMUM_VOLUME - audio.MINIMUM_VOLUME) * volume / 100f);
+                Log.i(TAG, "Set TV volume to " + target);
+                return television.xtvhttp.setAudioSettings(muted != null ? muted : audio.mute, target);
+            }).exceptionally(error -> {
+                setLocalVolume(volume);
+                if (muted != null) setLocalMute(muted);
+                return null;
+            });
+    }
+
+    private void setLocalVolume(int volume) {
+        if (audioManager != null && !audioManager.isVolumeFixed()) {
+            int max = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
+            audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, Math.round(max * volume / 100f), AudioManager.FLAG_SHOW_UI);
+        }
     }
 
     public void onVolumeSubscribe(HomekitCharacteristicChangeCallback callback) {
+        onVolumeUnsubscribe();
         volumeCallback = callback;
-        television.service.pollThread.add(pollVolume);
+        addVolumeListener(callback);
     }
 
     public void onVolumeUnsubscribe() {
-        television.service.pollThread.remove(pollVolume);
+        if (volumeCallback != null) removeVolumeListener(volumeCallback);
         volumeCallback = null;
+    }
+
+    public synchronized void addVolumeListener(HomekitCharacteristicChangeCallback listener) {
+        volumeListeners.add(listener);
+        television.service.pollThread.add(pollVolume);
+    }
+
+    public synchronized void removeVolumeListener(HomekitCharacteristicChangeCallback listener) {
+        volumeListeners.remove(listener);
+        if (volumeListeners.isEmpty()) television.service.pollThread.remove(pollVolume);
     }
 }

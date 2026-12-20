@@ -1,5 +1,7 @@
 package uk.org.fancy.AndroidTvHomeKit.Philips;
 
+import android.content.Intent;
+import android.provider.Settings;
 import android.util.Log;
 import uk.org.fancy.AndroidTvHomeKit.ApplicationInputSourceInterface;
 import uk.org.fancy.AndroidTvHomeKit.Philips.xtv.XTvHttp;
@@ -8,12 +10,14 @@ public class XTvApplicationInputSource extends InputSource implements Applicatio
     private static final String TAG = "HomeKit:XTvApplicationInputSource";
     private final InputSourceManager inputSourceManager;
     public final XTvHttp.Application application;
+    private final Intent launchIntent;
 
-    public XTvApplicationInputSource(InputSourceManager _inputSourceManager, XTvHttp.Application _application) {
+    public XTvApplicationInputSource(InputSourceManager _inputSourceManager, XTvHttp.Application _application, Intent launchIntent) {
         super(_inputSourceManager);
 
         inputSourceManager = _inputSourceManager;
         application = _application;
+        this.launchIntent = launchIntent;
     }
 
     public String getId() {
@@ -57,6 +61,16 @@ public class XTvApplicationInputSource extends InputSource implements Applicatio
     public void activate() {
         Log.i(TAG, "Activate XTvApplication " + getName());
 
-        inputSourceManager.television.xtvhttp.launch(application.intent);
+        Television television = inputSourceManager.television;
+        if (launchIntent != null && Settings.canDrawOverlays(television.service)) {
+            television.launchAndroidActivity(new Intent(launchIntent));
+        } else if (television.xtvhttp.hasCredentials()) {
+            television.xtvhttp.launch(application.intent).exceptionally(error -> {
+                if (launchIntent != null) television.launchAndroidActivity(new Intent(launchIntent));
+                return null;
+            });
+        } else if (launchIntent != null) {
+            television.launchAndroidActivity(new Intent(launchIntent));
+        }
     }
 }
