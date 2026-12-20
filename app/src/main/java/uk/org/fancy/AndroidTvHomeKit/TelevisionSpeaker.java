@@ -1,11 +1,10 @@
-package uk.org.fancy.AndroidTvHomeKit.Philips;
+package uk.org.fancy.AndroidTvHomeKit;
 
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArraySet;
 import android.media.AudioManager;
 import android.util.Log;
-import uk.org.fancy.AndroidTvHomeKit.TelevisionSpeakerInterface;
-import uk.org.fancy.AndroidTvHomeKit.PollThread;
+import uk.org.fancy.AndroidTvHomeKit.Philips.Television;
 import uk.org.fancy.AndroidTvHomeKit.Philips.xtv.XTvHttp;
 import io.github.hapjava.HomekitCharacteristicChangeCallback;
 
@@ -14,6 +13,7 @@ public class TelevisionSpeaker implements TelevisionSpeakerInterface,
         TelevisionSpeakerInterface.AbsoluteVolumeInterface {
     private static final String TAG = "HomeKit:TelevisionSpeaker";
     private final Television television;
+    private final HomeKitService service;
     private final AudioManager audioManager;
     private CompletableFuture<Object> volumeWrite = CompletableFuture.completedFuture(null);
 
@@ -50,13 +50,31 @@ public class TelevisionSpeaker implements TelevisionSpeakerInterface,
         }
     };
 
-    public TelevisionSpeaker(Television _television) {
-        television = _television;
-        audioManager = television.service.getSystemService(AudioManager.class);
+    public TelevisionSpeaker(Television television) {
+        this(television.service, television);
+    }
+
+    public TelevisionSpeaker(HomeKitService service) {
+        this(service, null);
+    }
+
+    private TelevisionSpeaker(HomeKitService service, Television television) {
+        this.service = service;
+        this.television = television;
+        audioManager = service.getSystemService(AudioManager.class);
+    }
+
+    public boolean supportsAndroidVolume() {
+        return audioManager != null && !audioManager.isVolumeFixed()
+            && audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC) > 0;
+    }
+
+    private boolean hasPhilipsAudio() {
+        return television != null && television.xtvhttp.hasCredentials();
     }
 
     public CompletableFuture<Boolean> getMute() {
-        if (television.xtvhttp.hasCredentials()) {
+        if (hasPhilipsAudio()) {
             return television.xtvhttp.getMute().exceptionally(error -> getLocalMute());
         }
         return CompletableFuture.completedFuture(getLocalMute());
@@ -67,7 +85,7 @@ public class TelevisionSpeaker implements TelevisionSpeakerInterface,
     }
 
     public synchronized void setMute(boolean mute) {
-        if (!television.xtvhttp.hasCredentials()) {
+        if (!hasPhilipsAudio()) {
             setLocalMute(mute);
             return;
         }
@@ -96,12 +114,12 @@ public class TelevisionSpeaker implements TelevisionSpeakerInterface,
 
     public synchronized void addMuteListener(HomekitCharacteristicChangeCallback listener) {
         muteListeners.add(listener);
-        television.service.pollThread.add(pollMute);
+        service.pollThread.add(pollMute);
     }
 
     public synchronized void removeMuteListener(HomekitCharacteristicChangeCallback listener) {
         muteListeners.remove(listener);
-        if (muteListeners.isEmpty()) television.service.pollThread.remove(pollMute);
+        if (muteListeners.isEmpty()) service.pollThread.remove(pollMute);
     }
 
     public VolumeControlType getVolumeControlType() {
@@ -117,7 +135,7 @@ public class TelevisionSpeaker implements TelevisionSpeakerInterface,
     }
 
     private synchronized void adjustVolume(String key, int direction) {
-        if (!television.xtvhttp.hasCredentials()) {
+        if (!hasPhilipsAudio()) {
             adjustLocalVolume(direction);
             return;
         }
@@ -144,7 +162,7 @@ public class TelevisionSpeaker implements TelevisionSpeakerInterface,
     }
 
     public CompletableFuture<Integer> getVolume() {
-        CompletableFuture<Integer> result = television.xtvhttp.hasCredentials()
+        CompletableFuture<Integer> result = hasPhilipsAudio()
             ? television.xtvhttp.getAudioSettings().thenApply(audio -> {
                 int range = audio.MAXIMUM_VOLUME - audio.MINIMUM_VOLUME;
                 return range > 0
@@ -179,7 +197,7 @@ public class TelevisionSpeaker implements TelevisionSpeakerInterface,
 
     private synchronized void setAbsoluteVolume(int volume, Boolean muted) {
         if (volume > 0) lastAudibleVolume = volume;
-        if (!television.xtvhttp.hasCredentials()) {
+        if (!hasPhilipsAudio()) {
             setLocalVolume(volume);
             if (muted != null) setLocalMute(muted);
             return;
@@ -217,11 +235,11 @@ public class TelevisionSpeaker implements TelevisionSpeakerInterface,
 
     public synchronized void addVolumeListener(HomekitCharacteristicChangeCallback listener) {
         volumeListeners.add(listener);
-        television.service.pollThread.add(pollVolume);
+        service.pollThread.add(pollVolume);
     }
 
     public synchronized void removeVolumeListener(HomekitCharacteristicChangeCallback listener) {
         volumeListeners.remove(listener);
-        if (volumeListeners.isEmpty()) television.service.pollThread.remove(pollVolume);
+        if (volumeListeners.isEmpty()) service.pollThread.remove(pollVolume);
     }
 }

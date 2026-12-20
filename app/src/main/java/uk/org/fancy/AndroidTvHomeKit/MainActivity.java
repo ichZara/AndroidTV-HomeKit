@@ -43,6 +43,7 @@ public class MainActivity extends Activity {
     private boolean confirmingPhilipsPin;
     private Button pairXtvButton;
     private Button inputPermissionButton;
+    private Button controlPermissionButton;
     private String lastRenderedPin = null;
 
     private final Runnable pollUiRunnable = new Runnable() {
@@ -213,10 +214,21 @@ public class MainActivity extends Activity {
         inputPermissionButton.setOnClickListener(view -> openInputPermissionSettings());
         dashboardControls.addView(inputPermissionButton, createButtonLayoutParams());
 
+        if (AndroidTvTelevision.isTcl() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            controlPermissionButton = createActionButton(getString(R.string.allow_tv_control), "#30363D");
+            controlPermissionButton.setOnClickListener(view -> showControlSettings());
+            dashboardControls.addView(controlPermissionButton, createButtonLayoutParams());
+        }
         LinearLayout.LayoutParams rightCardLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.35f);
         root.addView(rightCard, rightCardLp);
 
-        pairXtvButton.requestFocus();
+        if (AndroidTvTelevision.isTcl()) {
+            xtvStatusView.setVisibility(View.GONE);
+            pairXtvButton.setVisibility(View.GONE);
+            resetHomeKitButton.requestFocus();
+        } else {
+            pairXtvButton.requestFocus();
+        }
         return root;
     }
 
@@ -305,6 +317,55 @@ public class MainActivity extends Activity {
             xtvStatusView.setText(hasCreds ? R.string.philips_paired : R.string.philips_unpaired);
             xtvStatusView.setTextColor(Color.parseColor(hasCreds ? "#7EE787" : "#FFA657"));
         }
+    }
+
+    private void showControlSettings() {
+        HomeKitService service = HomeKitService.instance;
+        if (service == null || !(service.implementation instanceof AndroidTvTelevision)) return;
+        LocalAdbNavigation navigation = ((AndroidTvTelevision) service.implementation).adbNavigation;
+        String[] options = {
+            getString(R.string.control_accessibility),
+            getString(navigation.isEnabled() ? R.string.control_adb_disable : R.string.control_adb_enable)
+        };
+        new AlertDialog.Builder(this).setTitle(R.string.allow_tv_control).setItems(options, (dialog, option) -> {
+            if (option == 0) {
+                openAccessibilitySettings(R.string.control_permission_unavailable);
+            } else if (navigation.isEnabled()) {
+                navigation.disable();
+            } else {
+                confirmLocalAdb(navigation);
+            }
+        }).show();
+    }
+
+    private void confirmLocalAdb(LocalAdbNavigation navigation) {
+        new AlertDialog.Builder(this).setTitle(R.string.control_adb_enable).setMessage(R.string.control_adb_description)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(android.R.string.ok, (dialog, button) -> {
+                controlPermissionButton.setEnabled(false);
+                navigation.enable().whenComplete((ignored, error) -> runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    controlPermissionButton.setEnabled(true);
+                    Toast.makeText(this, error == null ? R.string.control_adb_ready : R.string.control_adb_error,
+                        Toast.LENGTH_LONG).show();
+                    if (error != null) android.util.Log.w("HomeKit:MainActivity", "ADB navigation authorization failed", error);
+                }));
+            }).show();
+    }
+
+    private void openAccessibilitySettings(int instructions) {
+        Intent accessibility = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+        android.content.ComponentName target = accessibility.resolveActivity(getPackageManager());
+        try {
+            if (target != null && !"com.google.android.tv.frameworkpackagestubs".equals(target.getPackageName())) {
+                startActivity(accessibility);
+                return;
+            }
+            startActivity(new Intent(Settings.ACTION_SETTINGS));
+        } catch (ActivityNotFoundException error) {
+            android.util.Log.w("HomeKit:MainActivity", "Could not open Android TV settings", error);
+        }
+        Toast.makeText(this, instructions, Toast.LENGTH_LONG).show();
     }
 
     private void startPhilipsApiPairing() {

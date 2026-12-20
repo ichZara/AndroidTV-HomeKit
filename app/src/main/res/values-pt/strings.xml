@@ -23,6 +23,9 @@
     <string name="homekit_reset_done">Pareamento redefinido. Adicione a TV novamente no app Casa.</string>
     <string name="notification_channel">Serviço HomeKit TV</string>
     <string name="home_screen">Início do Google TV</string>
+    <string name="android_tv_home">Início do Android TV</string>
+    <string name="hdmi_no_signal">Sem sinal HDMI</string>
+    <string name="hdmi_unavailable">Não foi possível abrir esta entrada HDMI</string>
     <string name="dashboard_tv_name">%1$s (%2$s)</string>
     <string name="dashboard_status">%1$s\n%2$s</string>
     <string name="philips_pin_expired">O PIN expirou. Inicie o pareamento avançado de novo para gerar outro código.</string>
@@ -32,4 +35,13 @@
     <string name="allow_input_shortcuts">Liberar atalhos de apps e HDMI</string>
     <string name="input_permission_unavailable">Nos ajustes da TV, abra Apps e permita que o HomeKit TV apareça sobre outros apps.</string>
     <string name="tv_volume">Volume da TV</string>
+    <string name="allow_tv_control">Controle HomeKit</string>
+    <string name="control_accessibility">Configurações de acessibilidade</string>
+    <string name="control_adb_enable">Ativar setas e OK via depuração</string>
+    <string name="control_adb_disable">Desativar navegação via depuração</string>
+    <string name="control_adb_description">O Android vai pedir que você autorize a depuração para este app na própria TV. O HomeKit TV usa a conexão local para enviar somente as setas e o OK. A depuração precisa continuar ativa para usar essas teclas em apps como a Netflix.</string>
+    <string name="control_adb_ready">Navegação via depuração ativada.</string>
+    <string name="control_adb_error">Não foi possível autorizar a depuração local. Verifique as opções do desenvolvedor na TV e tente de novo.</string>
+    <string name="control_permission_description">Permite mover a seleção na tela, abrir itens e colocar a TV em repouso quando você usa o controle do app Casa.</string>
+    <string name="control_permission_unavailable">Abra Acessibilidade nos ajustes do Android TV e ative Controle HomeKit.</string>
 </resources>

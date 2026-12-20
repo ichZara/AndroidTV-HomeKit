@@ -22,7 +22,11 @@ android {
     }
 
     sourceSets {
-        main.java.srcDirs += 'libs/hap/src/main/java'
+        def hapSources = file('libs/hap/src/main/java')
+        def upstreamAccessoryController = new File(hapSources, 'io/github/hapjava/impl/json/AccessoryController.java')
+        main.java.srcDir hapSources
+        // Use the app's controller so HomeKit can distinguish the primary TV from its other services.
+        main.java.exclude { entry -> entry.file == upstreamAccessoryController }
     }
 
     buildFeatures {
@@ -54,6 +58,9 @@ android {
 }
 
 dependencies {
+    implementation('dev.mobile:dadb:1.2.9') {
+        exclude group: 'org.graalvm.buildtools', module: 'junit-platform-native'
+    }
     implementation 'org.asynchttpclient:async-http-client:2.12.3'
     implementation 'org.slf4j:slf4j-api:1.7.36'
     implementation 'com.nimbusds:srp6a:1.5.2'

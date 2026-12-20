@@ -2,7 +2,6 @@ package uk.org.fancy.AndroidTvHomeKit.Philips;
 
 import java.util.Collection;
 import java.util.concurrent.CompletableFuture;
-import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
@@ -16,6 +15,7 @@ import android.media.tv.TvInputManager;
 import android.media.tv.TvInputInfo;
 import android.os.SystemClock;
 import android.util.Log;
+import uk.org.fancy.AndroidTvHomeKit.AndroidTvInputSources;
 import uk.org.fancy.AndroidTvHomeKit.PollThread;
 import uk.org.fancy.AndroidTvHomeKit.InputSourceManagerInterface;
 import uk.org.fancy.AndroidTvHomeKit.InputSourceInterface;
@@ -66,20 +66,6 @@ public class InputSourceManager implements InputSourceManagerInterface, PollThre
             }
         }
 
-        List<String> allowedMediaApps = Arrays.asList(
-            "com.google.android.youtube.tv",
-            "com.netflix.ninja",
-            "com.amazon.amazonvideo.livingroom",
-            "com.disney.disneyplus",
-            "com.apple.atve.androidtv.appletv",
-            "com.spotify.tv.android",
-            "com.wbd.stream",
-            "com.wbd.hbomax",
-            "com.globo.globotv",
-            "com.hbo.hbonow",
-            "com.google.android.youtube.tvunplugged"
-        );
-
         PackageManager packages = television.service.getPackageManager();
         ResolveInfo launcher = packages.resolveActivity(
             new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
@@ -93,7 +79,7 @@ public class InputSourceManager implements InputSourceManagerInterface, PollThre
                 List<XTvHttp.Application> applications = television.xtvhttp.getApplications().get(3, TimeUnit.SECONDS);
                 for (XTvHttp.Application app : applications) {
                     String packageName = app.intent.activity.packageName;
-                    if (!allowedMediaApps.contains(packageName) || !registeredPackages.add(packageName)) continue;
+                    if (!AndroidTvInputSources.MEDIA_PACKAGES.contains(packageName) || !registeredPackages.add(packageName)) continue;
                     registerApplication(app, packages.getLeanbackLaunchIntentForPackage(packageName));
                 }
             } catch (InterruptedException error) {
@@ -103,7 +89,7 @@ public class InputSourceManager implements InputSourceManagerInterface, PollThre
             }
         }
 
-        for (String packageName : allowedMediaApps) {
+        for (String packageName : AndroidTvInputSources.MEDIA_PACKAGES) {
             if (registeredPackages.contains(packageName)) continue;
             Intent intent = packages.getLeanbackLaunchIntentForPackage(packageName);
             if (intent == null) continue;

@@ -1,4 +1,4 @@
-package uk.org.fancy.AndroidTvHomeKit.Philips;
+package uk.org.fancy.AndroidTvHomeKit;
 
 import io.github.hapjava.HomekitCharacteristicChangeCallback;
 import io.github.hapjava.Service;

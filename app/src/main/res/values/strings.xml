@@ -23,6 +23,9 @@
     <string name="homekit_reset_done">Pairing reset. Add the TV again in Apple Home.</string>
     <string name="notification_channel">HomeKit TV service</string>
     <string name="home_screen">Google TV Home</string>
+    <string name="android_tv_home">Android TV Home</string>
+    <string name="hdmi_no_signal">No HDMI signal</string>
+    <string name="hdmi_unavailable">Could not open this HDMI input</string>
     <string name="dashboard_tv_name">%1$s (%2$s)</string>
     <string name="dashboard_status">%1$s\n%2$s</string>
     <string name="philips_pin_expired">The PIN expired. Start advanced pairing again to get a new code.</string>
@@ -32,4 +35,13 @@
     <string name="allow_input_shortcuts">Allow app and HDMI shortcuts</string>
     <string name="input_permission_unavailable">Open Apps in the TV settings and allow HomeKit TV to display over other apps.</string>
     <string name="tv_volume">TV Volume</string>
+    <string name="allow_tv_control">HomeKit Control</string>
+    <string name="control_accessibility">Accessibility settings</string>
+    <string name="control_adb_enable">Enable arrows and OK through debugging</string>
+    <string name="control_adb_disable">Disable navigation through debugging</string>
+    <string name="control_adb_description">Android will ask you to authorize this app for debugging on this TV. HomeKit TV uses the local connection to send only arrows and OK. Debugging must stay enabled for these keys to work in apps like Netflix.</string>
+    <string name="control_adb_ready">Navigation through debugging is active.</string>
+    <string name="control_adb_error">Could not authorize local debugging. Check the TV’s developer settings and try again.</string>
+    <string name="control_permission_description">Lets HomeKit TV move focus, select items and put the screen to sleep when you use your Apple Home remote.</string>
+    <string name="control_permission_unavailable">Open Accessibility in Android TV settings and enable HomeKit Control.</string>
 </resources>

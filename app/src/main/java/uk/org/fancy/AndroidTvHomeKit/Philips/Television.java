@@ -10,11 +10,14 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
+import android.provider.Settings;
 import android.util.Log;
 import uk.org.fancy.AndroidTvHomeKit.ActionSwitchService;
 import uk.org.fancy.AndroidTvHomeKit.HomeKitService;
 import uk.org.fancy.AndroidTvHomeKit.R;
 import uk.org.fancy.AndroidTvHomeKit.TelevisionInterface;
+import uk.org.fancy.AndroidTvHomeKit.TelevisionSpeaker;
+import uk.org.fancy.AndroidTvHomeKit.VolumeDimmerService;
 import uk.org.fancy.AndroidTvHomeKit.Philips.xtv.XTvHttp;
 import io.github.hapjava.Service;
 
@@ -26,6 +29,7 @@ public class Television implements TelevisionInterface,
     public static final String PREFS_NAME = "homekit_prefs";
     public static final String PREF_XTV_USER = "xtv_username";
     public static final String PREF_XTV_PASS = "xtv_password";
+    private static final String PREF_LAST_PHILIPS_NAME = "last_philips_name";
     private static final String DEFAULT_USER = "";
     private static final String DEFAULT_PASS = "";
 
@@ -35,7 +39,7 @@ public class Television implements TelevisionInterface,
     private final InputSourceManager inputSourceManager;
     private final TelevisionSpeaker speaker;
     private CompletableFuture<Object> pendingKey = CompletableFuture.completedFuture(null);
-    private String name = (Build.MODEL != null ? Build.MODEL : "Android TV") + " HomeKit";
+    private final String name;
     private final String manufacturer = Build.MANUFACTURER != null ? Build.MANUFACTURER : "Android";
     private String model = Build.MODEL != null ? Build.MODEL : "Android TV";
     private String serialNumber = Build.SERIAL != null && !Build.UNKNOWN.equals(Build.SERIAL) ? Build.SERIAL : "ATV" + Integer.toHexString(Build.MODEL != null ? Build.MODEL.hashCode() : 0).toUpperCase(java.util.Locale.US);
@@ -51,7 +55,16 @@ public class Television implements TelevisionInterface,
         inputSourceManager = new InputSourceManager(this);
         speaker = new TelevisionSpeaker(this);
 
-        loadSystemDetails();
+        String philipsName = loadSystemDetails();
+        if (philipsName != null) {
+            prefs.edit().putString(PREF_LAST_PHILIPS_NAME, philipsName).apply();
+        }
+        // The system device name is available even if the Philips API is still starting.
+        String androidName = Settings.Global.getString(service.getContentResolver(), Settings.Global.DEVICE_NAME);
+        String fallbackName = model + " HomeKit";
+        name = androidName != null && !androidName.trim().isEmpty()
+            ? androidName.trim()
+            : prefs.getString(PREF_LAST_PHILIPS_NAME, fallbackName);
     }
 
     public void saveCredentials(String username, String password) {
@@ -63,18 +76,19 @@ public class Television implements TelevisionInterface,
             .apply();
     }
 
-    public void loadSystemDetails() {
+    private String loadSystemDetails() {
         try {
             XTvHttp.System system = xtvhttp.getSystem().get(5, TimeUnit.SECONDS);
 
-            if (system.name != null && !system.name.isEmpty()) name = system.name;
             if (system.model != null && !system.model.isEmpty()) model = system.model;
             if (system.serialNumber != null && !system.serialNumber.isEmpty()) serialNumber = system.serialNumber;
             if (system.softwareVersion != null && !system.softwareVersion.isEmpty()) {
                 firmwareRevision = system.softwareVersion;
             }
+            return system.name == null || system.name.trim().isEmpty() ? null : system.name.trim();
         } catch (Exception err) {
             Log.w(TAG, "Using fallback system details (XTv /system error: " + err.toString() + ")");
+            return null;
         }
     }
 

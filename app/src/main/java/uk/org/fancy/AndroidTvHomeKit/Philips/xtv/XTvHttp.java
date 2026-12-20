@@ -289,7 +289,7 @@ public class XTvHttp {
             JsonObject system = Json.createReader(new StringReader(body)).readObject();
 
             menulanguage = system.getString("menulanguage", "");
-            name = system.getString("name", "Philips TV");
+            name = system.getString("name", "");
             country = system.getString("country", "");
             serialNumber = XTvUtil.decrypt(system.getString("serialnumber_encrypted", null));
             softwareVersion = XTvUtil.decrypt(system.getString("softwareversion_encrypted", null));

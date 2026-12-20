@@ -100,10 +100,10 @@ adb shell am start -n uk.org.fancy.AndroidTvHomeKit/.MainActivity
 ### Step 3: Pair with Apple Home on iPhone / iPad
 
 On Philips TVs, use **Advanced Philips pairing** in HomeKit TV for the remote and Ambilight. If the Philips PIN prompt takes over the screen, first select **Allow app and HDMI shortcuts** and allow HomeKit TV to display over other apps. Start advanced pairing again, leave the Philips prompt open, and use the TV remote to enter the digits in the HomeKit TV box at the bottom right. Confirm inside that box. This also enables app and HDMI launches when Android restricts launches from the background.
-1. Open the **Home** app on your iPhone or iPad.
-2. Tap the **+** button in the top-right corner and select **Add Accessory**.
-3. Point your camera at the QR code displayed on your TV screen (or enter the 8-digit setup PIN shown beneath it).
-4. Follow the on-screen prompts to name your TV and assign it to a room. You are all set!
+
+On TCL Android TVs, enable **HomeKit Control** in the TV's Accessibility services to use standby and the arrow and OK buttons in iOS Control Center. On Android 11, directional navigation uses the controls exposed to Accessibility, which the tested TCL launcher provides. Waking from standby requires the TV to remain reachable over the network.
+
+For apps such as Netflix that do not expose navigable controls to Accessibility on these TVs, open **HomeKit Control → Enable arrows and OK through debugging** and approve the TV's Android debugging prompt. This optional mode requires an authorized Android debugging connection on the TV's own port 5555. It uses Android's virtual remote when available and falls back to individual Android key commands. Only the four arrows and OK use this mode, and the connection stays on the TV.
 
 ---
 

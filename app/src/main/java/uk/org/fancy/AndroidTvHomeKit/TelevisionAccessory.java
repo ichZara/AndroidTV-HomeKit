@@ -87,7 +87,8 @@ public class TelevisionAccessory implements HomekitAccessory, Bridge {
 
 		// TelevisionSpeaker
 		TelevisionSpeakerService speaker = null;
-		if (service.implementation instanceof TelevisionInterface.TelevisionSpeakerInterface) {
+		if (service.implementation instanceof TelevisionInterface.TelevisionSpeakerInterface
+				&& ((TelevisionInterface.TelevisionSpeakerInterface) service.implementation).getSpeaker() != null) {
 			speaker = new TelevisionSpeakerService(this);
 			services.add(speaker);
 		}

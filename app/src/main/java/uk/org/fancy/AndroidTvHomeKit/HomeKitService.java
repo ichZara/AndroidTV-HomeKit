@@ -32,7 +32,8 @@ public class HomeKitService extends Service {
     private static final String TAG = "HomeKit:HomeKitService";
     private static final String CHANNEL_ID = "homekit_service_channel";
     public static final int PORT = 9123;
-    private static final int ACCESSORY_CONFIGURATION = 7;
+    private static final int ACCESSORY_CONFIGURATION = 8;
+    private static final int ANDROID_TV_ACCESSORY_CONFIGURATION = 10;
     private static WakeLock wakeLock = null;
     private static WifiManager.MulticastLock multicastLock = null;
     private AuthInfo authInfo;
@@ -46,6 +47,7 @@ public class HomeKitService extends Service {
     private Runnable stateListener;
 
     private TelevisionInterface getImplementation() {
+        if (AndroidTvTelevision.isTcl()) return new AndroidTvTelevision(this);
         return new Television(this);
     }
 
@@ -126,7 +128,8 @@ public class HomeKitService extends Service {
         try {
             synchronized (this) {
                 if (destroyed) return;
-                server.getRoot().setConfigurationIndex(ACCESSORY_CONFIGURATION);
+                server.getRoot().setConfigurationIndex(implementation instanceof AndroidTvTelevision
+                    ? ANDROID_TV_ACCESSORY_CONFIGURATION : ACCESSORY_CONFIGURATION);
                 server.start();
                 advertiser = serviceAdvertiser;
                 accessoryServer = server;
@@ -283,6 +286,7 @@ public class HomeKitService extends Service {
     }
 
     private void closeController(TelevisionInterface controller) {
+        if (controller instanceof AndroidTvTelevision) ((AndroidTvTelevision) controller).adbNavigation.close();
         if (controller instanceof Television) {
             try {
                 ((Television) controller).xtvhttp.close();
