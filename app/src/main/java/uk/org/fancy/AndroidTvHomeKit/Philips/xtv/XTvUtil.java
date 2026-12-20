@@ -17,12 +17,21 @@ public class XTvUtil {
     final static String digestAuthNonceKey = "mySecretServerKey";
     final static String encryptionKey = "ZmVay1EQVFOaZhwQ4Kv81ypLAZNczV9sG4KkseXWn1NEk6cXmPKO/MCa9sryslvLCFMnNe4Z4CPXzToowvhHvA==";
 
-    public static String generatePairSignature(int timestamp, String pin) {
+    public static String generatePairSignature(int timestamp, String pin, boolean legacy) {
         try {
             byte[] secretKey = Base64.decode(encryptionKey, Base64.DEFAULT);
             Mac mac = Mac.getInstance("HmacSHA1");
             mac.init(new SecretKeySpec(secretKey, "HmacSHA1"));
             byte[] signature = mac.doFinal((timestamp + pin).getBytes(StandardCharsets.UTF_8));
+            if (legacy) {
+                char[] hex = "0123456789abcdef".toCharArray();
+                byte[] encoded = new byte[signature.length * 2];
+                for (int i = 0; i < signature.length; i++) {
+                    encoded[i * 2] = (byte) hex[(signature[i] & 0xff) >>> 4];
+                    encoded[i * 2 + 1] = (byte) hex[signature[i] & 0x0f];
+                }
+                signature = encoded;
+            }
             return Base64.encodeToString(signature, Base64.NO_WRAP);
         } catch (Exception e) {
             throw new RuntimeException("Error generating pair signature", e);

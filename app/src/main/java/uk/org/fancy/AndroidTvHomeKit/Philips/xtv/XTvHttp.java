@@ -5,10 +5,13 @@ import java.io.StringReader;
 import java.io.StringWriter;
 import java.net.Inet4Address;
 import java.net.InetAddress;
+import java.net.ConnectException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.List;
 import java.util.LinkedList;
 import javax.json.Json;
+import javax.json.JsonArray;
 import javax.json.JsonObject;
 import javax.json.JsonObjectBuilder;
 import javax.json.JsonValue;
@@ -29,6 +32,7 @@ import org.asynchttpclient.uri.Uri;
 
 public class XTvHttp {
     private final static String TAG = "HomeKit:XTvHttp";
+    private static final String LOCAL_API = "https://127.0.0.1:1926/6/";
     private final ConnectivityManager connectivity;
     private volatile Realm realm;
     protected final AsyncHttpClient http = new DefaultAsyncHttpClient(
@@ -58,7 +62,7 @@ public class XTvHttp {
                 }
             }
         }
-        return "https://127.0.0.1:1926/6/" + path;
+        return LOCAL_API + path;
     }
 
     public void setUser(String username, String password) {
@@ -87,14 +91,19 @@ public class XTvHttp {
         public final String authKey;
         private final int timestamp;
         private final int timeoutSeconds;
+        private final boolean legacy;
+        private final String grantUrl;
         private final long receivedAt = SystemClock.elapsedRealtime();
 
-        private PairSession(String deviceId, JsonObject device, String authKey, int timestamp, int timeoutSeconds) {
+        private PairSession(String deviceId, JsonObject device, String authKey, int timestamp, int timeoutSeconds,
+                            boolean legacy, String grantUrl) {
             this.deviceId = deviceId;
             this.device = device;
             this.authKey = authKey;
             this.timestamp = timestamp;
             this.timeoutSeconds = timeoutSeconds;
+            this.legacy = legacy;
+            this.grantUrl = grantUrl;
         }
 
         public boolean hasTimeout() {
@@ -119,19 +128,35 @@ public class XTvHttp {
             .add("app_id", "uk.org.fancy.AndroidTvHomeKit")
             .add("id", deviceId)
             .build();
-        JsonObject reqBody = Json.createObjectBuilder()
-            .add("access", Json.createObjectBuilder()
-                .add("scope", Json.createArrayBuilder().add("read").add("write").add("control")))
-            .add("device", device)
-            .build();
+        return requestPairSession(deviceId, device, LOCAL_API + "pair/request", LOCAL_API + "pair/grant", true)
+            .handle((session, error) -> {
+                Throwable cause = error instanceof CompletionException ? error.getCause() : error;
+                if (cause instanceof ConnectException) return null;
+                if (error != null) throw new CompletionException(cause);
+                return session;
+            })
+            .thenCompose(session -> session != null ? CompletableFuture.completedFuture(session)
+                : requestPairSession(deviceId, device, apiUrl("pair/request"), apiUrl("pair/grant"), false));
+    }
+
+    private CompletableFuture<PairSession> requestPairSession(String deviceId, JsonObject device, String requestUrl,
+                                                               String grantUrl, boolean legacy) {
+        JsonArray scope = Json.createArrayBuilder().add("read").add("write").add("control").build();
+        JsonObjectBuilder reqBody = Json.createObjectBuilder().add("device", device);
+        if (legacy) {
+            reqBody.add("scope", scope);
+        } else {
+            reqBody.add("access", Json.createObjectBuilder().add("scope", scope));
+        }
         StringWriter writer = new StringWriter();
-        Json.createWriter(writer).write(reqBody);
-        return http.preparePost(apiUrl("pair/request"))
+        Json.createWriter(writer).write(reqBody.build());
+        return http.preparePost(requestUrl)
             .addHeader("Content-Type", "application/json")
             .setBody(writer.toString())
             .execute()
             .toCompletableFuture()
             .thenApply(response -> {
+                if (legacy && (response.getStatusCode() == 404 || response.getStatusCode() == 405)) return null;
                 String body = requireSuccess(response, response.getUri().toUrl()).getResponseBody();
                 JsonObject obj = Json.createReader(new StringReader(body)).readObject();
                 String errorId = obj.getString("error_id", "");
@@ -139,9 +164,10 @@ public class XTvHttp {
                     throw new RuntimeException("pair/request failed: " + errorId + " " + obj.getString("error_text", ""));
                 }
                 int timeoutSeconds = obj.getInt("timeout", 0);
-                Log.i(TAG, "Philips pairing window reported as " + timeoutSeconds + " seconds");
+                Log.i(TAG, "Philips " + (legacy ? "local" : "network") + " pairing window reported as "
+                    + timeoutSeconds + " seconds");
                 return new PairSession(
-                    deviceId, device, obj.getString("auth_key"), obj.getInt("timestamp"), timeoutSeconds
+                    deviceId, device, obj.getString("auth_key"), obj.getInt("timestamp"), timeoutSeconds, legacy, grantUrl
                 );
             });
     }
@@ -151,10 +177,10 @@ public class XTvHttp {
             return CompletableFuture.completedFuture(PairResult.EXPIRED);
         }
         Log.i(TAG, "Philips pairing confirmation submitted after " + session.elapsedMillis() + " ms");
-        String signature = XTvUtil.generatePairSignature(session.timestamp, pin.trim());
+        String signature = XTvUtil.generatePairSignature(session.timestamp, pin.trim(), session.legacy);
         JsonObject grantBody = Json.createObjectBuilder()
             .add("auth", Json.createObjectBuilder()
-                .add("auth_appId", "1")
+                .add(session.legacy ? "auth_AppId" : "auth_appId", "1")
                 .add("pin", pin.trim())
                 .add("auth_timestamp", session.timestamp)
                 .add("auth_signature", signature)
@@ -163,7 +189,7 @@ public class XTvHttp {
             .build();
         StringWriter writer = new StringWriter();
         Json.createWriter(writer).write(grantBody);
-        String grantUrl = apiUrl("pair/grant");
+        String grantUrl = session.grantUrl;
         String requestBody = writer.toString();
         // Fetch the TV's Digest challenge before sending the one-time confirmation.
         return http.prepareGet(grantUrl)

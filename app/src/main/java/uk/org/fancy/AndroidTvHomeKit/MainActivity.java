@@ -1,6 +1,7 @@
 package uk.org.fancy.AndroidTvHomeKit;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.graphics.Bitmap;
@@ -22,7 +23,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
-import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageView;
@@ -39,13 +39,10 @@ public class MainActivity extends Activity {
     private TextView pinTextView;
     private TextView statusDetailsView;
     private TextView xtvStatusView;
-    private LinearLayout rightCard;
-    private LinearLayout dashboardControls;
-    private LinearLayout philipsPinPanel;
-    private CountDownTimer philipsPinTimer;
+    private AlertDialog philipsPinDialog;
+    private boolean confirmingPhilipsPin;
     private Button pairXtvButton;
     private Button inputPermissionButton;
-    private int dashboardSoftInputMode;
     private String lastRenderedPin = null;
 
     private final Runnable pollUiRunnable = new Runnable() {
@@ -154,7 +151,7 @@ public class MainActivity extends Activity {
         root.addView(leftCard, leftCardLp);
 
         // Right Card: Status & Controls
-        rightCard = new LinearLayout(this);
+        LinearLayout rightCard = new LinearLayout(this);
         rightCard.setOrientation(LinearLayout.VERTICAL);
         rightCard.setGravity(Gravity.CENTER_VERTICAL);
         rightCard.setPadding(dp(32), dp(28), dp(32), dp(28));
@@ -164,7 +161,7 @@ public class MainActivity extends Activity {
         rightBg.setStroke(dp(1), Color.parseColor("#30363D"));
         rightCard.setBackground(rightBg);
 
-        dashboardControls = new LinearLayout(this);
+        LinearLayout dashboardControls = new LinearLayout(this);
         dashboardControls.setOrientation(LinearLayout.VERTICAL);
         rightCard.addView(dashboardControls);
 
@@ -325,12 +322,14 @@ public class MainActivity extends Activity {
         tv.xtvhttp.pairRequest(newDeviceId, "AndroidTvHomeKit").whenComplete((session, err) ->
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
-                pairXtvButton.setEnabled(true);
                 if (err != null || session == null) {
+                    pairXtvButton.setEnabled(true);
                     Toast.makeText(this, R.string.philips_pair_error, Toast.LENGTH_LONG).show();
                     return;
                 }
-                showPhilipsPinPanel(tv, session);
+                handler.postDelayed(() -> {
+                    if (!isFinishing() && !isDestroyed()) showPhilipsPinDialog(tv, session);
+                }, 1200);
             }));
     }
 
@@ -342,6 +341,7 @@ public class MainActivity extends Activity {
             }
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
+                confirmingPhilipsPin = false;
                 pairXtvButton.setEnabled(true);
                 pairXtvButton.requestFocus();
                 updateStatusUi();
@@ -354,112 +354,91 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void showPhilipsPinPanel(Television tv, XTvHttp.PairSession session) {
-        if (philipsPinPanel != null) return;
+    private void showPhilipsPinDialog(Television tv, XTvHttp.PairSession session) {
         if (session.hasTimeout() && session.remainingMillis() == 0) {
+            pairXtvButton.setEnabled(true);
             Toast.makeText(this, R.string.philips_pin_expired, Toast.LENGTH_LONG).show();
             return;
         }
 
-        philipsPinPanel = new LinearLayout(this);
-        philipsPinPanel.setOrientation(LinearLayout.VERTICAL);
-        dashboardControls.setVisibility(View.GONE);
-
-        TextView title = new TextView(this);
-        title.setText(R.string.philips_pin_title);
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
-        philipsPinPanel.addView(title);
-
-        TextView instructions = new TextView(this);
-        instructions.setText(R.string.philips_pin_message);
-        philipsPinPanel.addView(instructions, createButtonLayoutParams());
-
         EditText input = new EditText(this);
+        input.setSingleLine(true);
         input.setInputType(InputType.TYPE_CLASS_NUMBER);
         input.setImeOptions(EditorInfo.IME_ACTION_DONE);
         input.setHint(R.string.philips_pin_hint);
         input.setFilters(new InputFilter[] {new InputFilter.LengthFilter(4)});
-        input.setShowSoftInputOnFocus(false);
-        input.setOnClickListener(view -> {
-            input.setShowSoftInputOnFocus(true);
-            getSystemService(InputMethodManager.class).showSoftInput(input, InputMethodManager.SHOW_IMPLICIT);
-        });
-        philipsPinPanel.addView(input, createButtonLayoutParams());
 
-        Button confirm = createActionButton(getString(android.R.string.ok), "#238636");
+        AlertDialog dialog = new AlertDialog.Builder(this)
+            .setTitle(R.string.philips_pin_title)
+            .setMessage(getString(R.string.philips_pin_message))
+            .setPositiveButton(android.R.string.ok, null)
+            .setNegativeButton(android.R.string.cancel, null)
+            .create();
+        dialog.setView(input, dp(24), 0, dp(24), 0);
+        philipsPinDialog = dialog;
+        boolean canFloat = Settings.canDrawOverlays(this);
+        if (canFloat) {
+            dialog.getWindow().setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY);
+            dialog.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        }
+        dialog.getWindow().setGravity(Gravity.END | Gravity.BOTTOM);
+        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
+        try {
+            dialog.show();
+        } catch (WindowManager.BadTokenException error) {
+            philipsPinDialog = null;
+            pairXtvButton.setEnabled(true);
+            Toast.makeText(this, R.string.philips_confirm_error, Toast.LENGTH_LONG).show();
+            return;
+        }
+        dialog.getWindow().setLayout(getResources().getDisplayMetrics().widthPixels * 2 / 5,
+            ViewGroup.LayoutParams.WRAP_CONTENT);
+        input.requestFocus();
+
         Runnable submitPin = () -> {
             String pin = input.getText().toString();
             if (!pin.matches("[0-9]{4}")) {
                 input.setError(getString(R.string.philips_pin_hint));
-                input.requestFocus();
                 return;
             }
-            closePhilipsPinPanel();
+            confirmingPhilipsPin = true;
+            dialog.dismiss();
             completePhilipsPairing(tv, session, pin);
         };
-        confirm.setOnClickListener(view -> submitPin.run());
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view -> submitPin.run());
         input.setOnEditorActionListener((view, action, event) -> {
             if (action != EditorInfo.IME_ACTION_DONE) return false;
             submitPin.run();
             return true;
         });
-        philipsPinPanel.addView(confirm, createButtonLayoutParams());
 
-        Button cancel = createActionButton(getString(android.R.string.cancel), "#30363D");
-        cancel.setOnClickListener(view -> closePhilipsPinPanel());
-        philipsPinPanel.addView(cancel, createButtonLayoutParams());
+        CountDownTimer timer = session.hasTimeout() ? new CountDownTimer(session.remainingMillis(), 1000) {
+            @Override
+            public void onTick(long millis) {
+                dialog.setMessage(getString(R.string.philips_pin_message) + "\n"
+                    + getString(R.string.philips_pin_countdown, (millis + 999) / 1000));
+            }
 
-        dashboardSoftInputMode = getWindow().getAttributes().softInputMode;
-        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING);
-        rightCard.addView(philipsPinPanel);
-        input.requestFocus();
-
-        if (session.hasTimeout()) {
-            long remaining = session.remainingMillis();
-            TextView countdown = new TextView(this);
-            countdown.setText(getString(R.string.philips_pin_countdown, (remaining + 999) / 1000));
-            philipsPinPanel.addView(countdown, 2, createButtonLayoutParams());
-            philipsPinTimer = new CountDownTimer(remaining, 1000) {
-                @Override
-                public void onTick(long millis) {
-                    countdown.setText(getString(R.string.philips_pin_countdown, (millis + 999) / 1000));
-                }
-
-                @Override
-                public void onFinish() {
-                    closePhilipsPinPanel();
-                    Toast.makeText(MainActivity.this, R.string.philips_pin_expired, Toast.LENGTH_LONG).show();
-                }
-            }.start();
-        }
-    }
-
-    private void closePhilipsPinPanel() {
-        if (philipsPinTimer != null) {
-            philipsPinTimer.cancel();
-            philipsPinTimer = null;
-        }
-        getSystemService(InputMethodManager.class).hideSoftInputFromWindow(philipsPinPanel.getWindowToken(), 0);
-        rightCard.removeView(philipsPinPanel);
-        philipsPinPanel = null;
-        getWindow().setSoftInputMode(dashboardSoftInputMode);
-        dashboardControls.setVisibility(View.VISIBLE);
-        pairXtvButton.requestFocus();
+            @Override
+            public void onFinish() {
+                dialog.dismiss();
+                Toast.makeText(MainActivity.this, R.string.philips_pin_expired, Toast.LENGTH_LONG).show();
+            }
+        } : null;
+        dialog.setOnDismissListener(ignored -> {
+            if (timer != null) timer.cancel();
+            philipsPinDialog = null;
+            if (!confirmingPhilipsPin) {
+                pairXtvButton.setEnabled(true);
+                pairXtvButton.requestFocus();
+            }
+        });
+        if (timer != null) timer.start();
     }
 
     @Override
     protected void onDestroy() {
-        if (philipsPinTimer != null) philipsPinTimer.cancel();
+        if (philipsPinDialog != null) philipsPinDialog.dismiss();
         super.onDestroy();
-    }
-
-    @Override
-    public void onBackPressed() {
-        if (philipsPinPanel != null) {
-            closePhilipsPinPanel();
-        } else {
-            super.onBackPressed();
-        }
     }
 }

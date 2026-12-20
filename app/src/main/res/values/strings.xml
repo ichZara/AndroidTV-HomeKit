@@ -16,7 +16,7 @@
     <string name="philips_pair_error">The Philips TV did not start pairing. Try again.</string>
     <string name="philips_pair_done">Philips TV paired</string>
     <string name="philips_pin_title">Philips TV PIN</string>
-    <string name="philips_pin_message">Watch for the Philips notification on the TV and enter its four-digit PIN here.</string>
+    <string name="philips_pin_message">Leave the Philips PIN window open. Enter the four digits here and confirm in this window.</string>
     <string name="philips_pin_hint">Four-digit PIN</string>
     <string name="philips_pin_error">The TV did not accept the PIN. Start advanced pairing again.</string>
     <string name="homekit_reset">Reset Apple Home pairing</string>

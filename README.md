@@ -99,7 +99,7 @@ adb shell am start -n uk.org.fancy.AndroidTvHomeKit/.MainActivity
 
 ### Step 3: Pair with Apple Home on iPhone / iPad
 
-On Philips TVs, use **Advanced Philips pairing** in the TV app for the remote and Ambilight. If Android blocks HDMI or app launches while HomeKit TV is in the background, use **Allow app and HDMI shortcuts** in the TV app to open the system permission screen.
+On Philips TVs, use **Advanced Philips pairing** in HomeKit TV for the remote and Ambilight. If the Philips PIN prompt takes over the screen, first select **Allow app and HDMI shortcuts** and allow HomeKit TV to display over other apps. Start advanced pairing again, leave the Philips prompt open, and use the TV remote to enter the digits in the HomeKit TV box at the bottom right. Confirm inside that box. This also enables app and HDMI launches when Android restricts launches from the background.
 1. Open the **Home** app on your iPhone or iPad.
 2. Tap the **+** button in the top-right corner and select **Add Accessory**.
 3. Point your camera at the QR code displayed on your TV screen (or enter the 8-digit setup PIN shown beneath it).

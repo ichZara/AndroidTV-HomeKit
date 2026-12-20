@@ -16,7 +16,7 @@
     <string name="philips_pair_error">A TV Philips não iniciou o pareamento. Tente novamente.</string>
     <string name="philips_pair_done">TV Philips pareada</string>
     <string name="philips_pin_title">PIN da TV Philips</string>
-    <string name="philips_pin_message">Veja a notificação da Philips na TV e digite aqui o PIN de quatro dígitos.</string>
+    <string name="philips_pin_message">Deixe o aviso da Philips aberto. Digite os quatro dígitos aqui e confirme nesta janela.</string>
     <string name="philips_pin_hint">PIN de quatro dígitos</string>
     <string name="philips_pin_error">A TV não aceitou o PIN. Inicie o pareamento avançado novamente.</string>
     <string name="homekit_reset">Redefinir pareamento do app Casa</string>
