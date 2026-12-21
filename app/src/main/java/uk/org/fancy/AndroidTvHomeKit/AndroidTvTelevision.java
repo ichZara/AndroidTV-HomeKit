@@ -51,7 +51,7 @@ public final class AndroidTvTelevision implements TelevisionInterface.Television
     @Override
     public List<Service> getAdditionalServices() {
         if (speaker == null) return Collections.emptyList();
-        return Collections.singletonList(new VolumeDimmerService(service.getString(R.string.tv_volume), speaker));
+        return Collections.singletonList(new VolumeSliderService(service.getString(R.string.tv_volume), speaker));
     }
 
     @Override

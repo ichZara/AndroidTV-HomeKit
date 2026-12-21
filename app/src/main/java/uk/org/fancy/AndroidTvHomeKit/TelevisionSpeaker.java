@@ -186,11 +186,11 @@ public class TelevisionSpeaker implements TelevisionSpeakerInterface,
         setAbsoluteVolume(volume, null);
     }
 
-    public void setDimmerVolume(int volume) {
+    public void setSliderVolume(int volume) {
         setAbsoluteVolume(volume, volume == 0);
     }
 
-    public void setDimmerEnabled(boolean enabled) {
+    public void setSliderEnabled(boolean enabled) {
         if (enabled) setAbsoluteVolume(lastAudibleVolume, false);
         else setMute(true);
     }

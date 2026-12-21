@@ -17,7 +17,7 @@ import uk.org.fancy.AndroidTvHomeKit.HomeKitService;
 import uk.org.fancy.AndroidTvHomeKit.R;
 import uk.org.fancy.AndroidTvHomeKit.TelevisionInterface;
 import uk.org.fancy.AndroidTvHomeKit.TelevisionSpeaker;
-import uk.org.fancy.AndroidTvHomeKit.VolumeDimmerService;
+import uk.org.fancy.AndroidTvHomeKit.VolumeSliderService;
 import uk.org.fancy.AndroidTvHomeKit.Philips.xtv.XTvHttp;
 import io.github.hapjava.Service;
 
@@ -135,7 +135,7 @@ public class Television implements TelevisionInterface,
         services.add(ambilight);
         services.add(new ActionSwitchService("ambilight:follow-video",
             service.getString(R.string.ambilight_follow_video), ambilight::followVideo));
-        services.add(new VolumeDimmerService(service.getString(R.string.tv_volume), speaker));
+        services.add(new VolumeSliderService(service.getString(R.string.tv_volume), speaker));
 
         return Collections.unmodifiableList(services);
     }

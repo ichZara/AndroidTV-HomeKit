@@ -32,8 +32,8 @@ public class HomeKitService extends Service {
     private static final String TAG = "HomeKit:HomeKitService";
     private static final String CHANNEL_ID = "homekit_service_channel";
     public static final int PORT = 9123;
-    private static final int ACCESSORY_CONFIGURATION = 8;
-    private static final int ANDROID_TV_ACCESSORY_CONFIGURATION = 10;
+    private static final int ACCESSORY_CONFIGURATION = 9;
+    private static final int ANDROID_TV_ACCESSORY_CONFIGURATION = 11;
     private static WakeLock wakeLock = null;
     private static WifiManager.MulticastLock multicastLock = null;
     private AuthInfo authInfo;

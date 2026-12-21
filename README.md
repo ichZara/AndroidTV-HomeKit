@@ -43,7 +43,7 @@ You do **not** need a Raspberry Pi, Mac, Homebridge, or Home Assistant server ru
    - **Power (Standby):** Turn your TV on or off (Sleep / Wake).
    - **Input Switching:** Switch between HDMI ports, TV tuner, and installed streaming apps (Netflix, YouTube, Prime Video, etc.).
    - **Ambilight (supported Philips TVs):** Adjust power, brightness and color, or restore Follow Video to match the picture.
-   - **TV Volume:** Adjust the volume from a slider in the television accessory.
+   - **TV Volume:** Adjust the volume from the **TV Volume** slider in the television accessory. Apple Home displays the slider with a fan icon so volume stays out of the **Lights** category.
 2. **Apple TV Remote (iOS Control Center):**
    - Swipe down from the top-right corner of your iPhone to open the Control Center, tap the Remote icon, and select your TV.
    - Use the D-Pad, OK, Back, and Play/Pause buttons to navigate TV menus without needing your physical remote.
