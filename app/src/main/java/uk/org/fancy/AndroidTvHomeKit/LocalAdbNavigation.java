@@ -134,14 +134,16 @@ final class LocalAdbNavigation {
     }
 
     private void run(String command) throws IOException {
-        if (connection == null) {
-            File privateKey = new File(keys, "adbkey");
-            File publicKey = new File(keys, "adbkey.pub");
-            if (!privateKey.isFile() || !publicKey.isFile()) AdbKeyPair.generate(privateKey, publicKey);
-            connection = Dadb.create("127.0.0.1", 5555, AdbKeyPair.read(privateKey, publicKey), 2_000, 30_000);
-        }
+        if (connection == null) connection = openLocalConnection(keys);
         AdbShellResponse response = connection.shell(command);
         if (response.getExitCode() != 0) throw new IOException("Local ADB command failed");
+    }
+
+    static Dadb openLocalConnection(File keys) throws IOException {
+        File privateKey = new File(keys, "adbkey");
+        File publicKey = new File(keys, "adbkey.pub");
+        if (!privateKey.isFile() || !publicKey.isFile()) AdbKeyPair.generate(privateKey, publicKey);
+        return Dadb.create("127.0.0.1", 5555, AdbKeyPair.read(privateKey, publicKey), 2_000, 30_000);
     }
 
     void close() {

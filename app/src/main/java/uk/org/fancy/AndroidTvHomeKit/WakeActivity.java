@@ -21,6 +21,6 @@ public final class WakeActivity extends Activity {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
-        if (hasFocus) getWindow().getDecorView().postDelayed(this::finish, 500);
+        if (hasFocus) getWindow().getDecorView().postDelayed(this::finishAndRemoveTask, 500);
     }
 }

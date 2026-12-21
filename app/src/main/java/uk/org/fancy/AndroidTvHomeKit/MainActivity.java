@@ -44,6 +44,7 @@ public class MainActivity extends Activity {
     private Button pairXtvButton;
     private Button inputPermissionButton;
     private Button controlPermissionButton;
+    private Button philipsStandbyButton;
     private String lastRenderedPin = null;
 
     private final Runnable pollUiRunnable = new Runnable() {
@@ -219,6 +220,11 @@ public class MainActivity extends Activity {
             controlPermissionButton.setOnClickListener(view -> showControlSettings());
             dashboardControls.addView(controlPermissionButton, createButtonLayoutParams());
         }
+        if (PhilipsStandbyException.isAvailable(this)) {
+            philipsStandbyButton = createActionButton(getString(R.string.philips_standby_title), "#30363D");
+            philipsStandbyButton.setOnClickListener(view -> confirmPhilipsStandbyException());
+            dashboardControls.addView(philipsStandbyButton, createButtonLayoutParams());
+        }
         LinearLayout.LayoutParams rightCardLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.35f);
         root.addView(rightCard, rightCardLp);
 
@@ -317,6 +323,10 @@ public class MainActivity extends Activity {
             xtvStatusView.setText(hasCreds ? R.string.philips_paired : R.string.philips_unpaired);
             xtvStatusView.setTextColor(Color.parseColor(hasCreds ? "#7EE787" : "#FFA657"));
         }
+        if (philipsStandbyButton != null && svc.philipsStandbyException != null
+                && hasWindowFocus() && svc.philipsStandbyException.shouldOfferSetup()) {
+            confirmPhilipsStandbyException();
+        }
     }
 
     private void showControlSettings() {
@@ -336,6 +346,24 @@ public class MainActivity extends Activity {
                 confirmLocalAdb(navigation);
             }
         }).show();
+    }
+
+    private void confirmPhilipsStandbyException() {
+        HomeKitService service = HomeKitService.instance;
+        if (service == null || service.philipsStandbyException == null) return;
+        new AlertDialog.Builder(this).setTitle(R.string.philips_standby_title)
+            .setMessage(R.string.philips_standby_description)
+            .setNegativeButton(android.R.string.cancel, null)
+            .setPositiveButton(android.R.string.ok, (dialog, choice) -> {
+                philipsStandbyButton.setEnabled(false);
+                service.philipsStandbyException.enable().whenComplete((ignored, error) -> runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    philipsStandbyButton.setEnabled(true);
+                    Toast.makeText(this, error == null ? R.string.philips_standby_ready : R.string.philips_standby_error,
+                        Toast.LENGTH_LONG).show();
+                    if (error != null) android.util.Log.w("HomeKit:MainActivity", "Standby setup failed", error);
+                }));
+            }).show();
     }
 
     private void confirmLocalAdb(LocalAdbNavigation navigation) {

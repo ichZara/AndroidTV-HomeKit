@@ -198,11 +198,32 @@ public class InputSourceManager implements InputSourceManagerInterface, PollThre
 
     public void setActiveInput(InputSourceInterface inputSource) {
         synchronized (this) {
-            inputSource.activate();
-            lastInputSource = inputSource;
-            requestedAt = SystemClock.elapsedRealtime();
-            selectionRevision++;
+            activateInput(inputSource);
         }
+        notifyInputSelection();
+    }
+
+    synchronized long getSelectionRevision() {
+        return selectionRevision;
+    }
+
+    void selectHomeAfterWake(long revision) {
+        synchronized (this) {
+            // Keep a source selected as part of the same operation or while the TV wakes.
+            if (revision != selectionRevision || SystemClock.elapsedRealtime() - requestedAt < 2_000) return;
+            activateInput(homeScreenInputSource);
+        }
+        notifyInputSelection();
+    }
+
+    private void activateInput(InputSourceInterface inputSource) {
+        inputSource.activate();
+        lastInputSource = inputSource;
+        requestedAt = SystemClock.elapsedRealtime();
+        selectionRevision++;
+    }
+
+    private void notifyInputSelection() {
         HomekitCharacteristicChangeCallback listener = callback;
         if (listener != null) listener.changed();
     }

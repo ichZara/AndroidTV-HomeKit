@@ -44,4 +44,8 @@
     <string name="control_adb_error">Could not authorize local debugging. Check the TV’s developer settings and try again.</string>
     <string name="control_permission_description">Lets HomeKit TV move focus, select items and put the screen to sleep when you use your Apple Home remote.</string>
     <string name="control_permission_unavailable">Open Accessibility in Android TV settings and enable HomeKit Control.</string>
+    <string name="philips_standby_title">Keep HomeKit available in standby</string>
+    <string name="philips_standby_description">Allow Android debugging when prompted. HomeKit TV will add itself to the Philips standby exception list, keeping the existing power policy. Local ADB on port 5555 must be available on the TV.</string>
+    <string name="philips_standby_ready">HomeKit TV is allowed to stay available in standby.</string>
+    <string name="philips_standby_error">Could not set up the standby exception. Check local ADB and approve the Android prompt.</string>
 </resources>

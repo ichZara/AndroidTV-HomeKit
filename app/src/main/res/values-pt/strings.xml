@@ -44,4 +44,8 @@
     <string name="control_adb_error">Não foi possível autorizar a depuração local. Verifique as opções do desenvolvedor na TV e tente de novo.</string>
     <string name="control_permission_description">Permite mover a seleção na tela, abrir itens e colocar a TV em repouso quando você usa o controle do app Casa.</string>
     <string name="control_permission_unavailable">Abra Acessibilidade nos ajustes do Android TV e ative Controle HomeKit.</string>
+    <string name="philips_standby_title">Manter o HomeKit disponível em espera</string>
+    <string name="philips_standby_description">Autorize a depuração quando o Android pedir. O HomeKit TV será incluído nas exceções do modo de espera da Philips. A depuração local na porta 5555 precisa estar disponível na TV.</string>
+    <string name="philips_standby_ready">O HomeKit TV está autorizado a continuar disponível em espera.</string>
+    <string name="philips_standby_error">Não foi possível configurar a exceção. Verifique a depuração local e confirme a autorização do Android.</string>
 </resources>

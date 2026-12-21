@@ -45,6 +45,7 @@ public class HomeKitService extends Service {
     public static HomeKitService instance;
     public volatile TelevisionInterface implementation;
     private Runnable stateListener;
+    PhilipsStandbyException philipsStandbyException;
 
     private TelevisionInterface getImplementation() {
         if (AndroidTvTelevision.isTcl()) return new AndroidTvTelevision(this);
@@ -207,6 +208,10 @@ public class HomeKitService extends Service {
         Log.i(TAG, "onCreate");
 
         startAsForeground();
+        if (PhilipsStandbyException.isAvailable(this)) {
+            philipsStandbyException = new PhilipsStandbyException(this);
+            philipsStandbyException.restoreIfAuthorized();
+        }
 
         PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
         if (pm != null && wakeLock == null) {

@@ -105,6 +105,8 @@ On TCL Android TVs, enable **HomeKit Control** in the TV's Accessibility service
 
 For apps such as Netflix that do not expose navigable controls to Accessibility on these TVs, open **HomeKit Control → Enable arrows and OK through debugging** and approve the TV's Android debugging prompt. This optional mode requires an authorized Android debugging connection on the TV's own port 5555. It uses Android's virtual remote when available and falls back to individual Android key commands. Only the four arrows and OK use this mode, and the connection stays on the TV.
 
+On supported Philips TVs running Android 14 or later, HomeKit TV offers standby setup on the first launch after installation. You can also open **Keep HomeKit available in standby** from the dashboard. Setup requires local ADB on the TV's port 5555 and approval of the Android debugging prompt. HomeKit TV adds only its own package to Android's Low Power Standby policy and leaves the other entries and settings in place. After authorization, it checks the exception when the service starts and tries to restore it through local ADB if the firmware removed it. The Home app's power button opens the Google TV home screen after wake. Selecting an app or HDMI in Apple Home still opens that source.
+
 ---
 
 ## AI Prompt for Automated Setup
