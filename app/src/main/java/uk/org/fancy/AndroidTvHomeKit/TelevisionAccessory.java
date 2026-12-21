@@ -12,6 +12,7 @@ import io.github.hapjava.impl.accessories.Bridge;
 
 public class TelevisionAccessory implements HomekitAccessory, Bridge {
 	private static final String TAG = "HomeKit:TelevisionAccessory";
+	private static final int HOME_SCREEN_IDENTIFIER = 1000;
 	public final HomeKitService service;
 	private final String serialNumber;
 	private final String model;
@@ -78,13 +79,16 @@ public class TelevisionAccessory implements HomekitAccessory, Bridge {
 		int inputSourceIdentifier = 0;
 
 		for (InputSourceInterface inputSource: inputSources) {
-			InputSourceService inputSourceService = new InputSourceService(this, inputSource, inputSourceIdentifier++);
-			inputSourceServices.add(inputSourceService);
+			int identifier = inputSource.getInputSourceType() == InputSourceInterface.InputSourceTypes.HOME_SCREEN
+				? HOME_SCREEN_IDENTIFIER : inputSourceIdentifier;
+			inputSourceServices.add(new InputSourceService(this, inputSource, identifier));
+			inputSourceIdentifier++;
 		}
 
 		// TelevisionSpeaker
 		TelevisionSpeakerService speaker = null;
-		if (service.implementation instanceof TelevisionInterface.TelevisionSpeakerInterface) {
+		if (service.implementation instanceof TelevisionInterface.TelevisionSpeakerInterface
+				&& ((TelevisionInterface.TelevisionSpeakerInterface) service.implementation).getSpeaker() != null) {
 			speaker = new TelevisionSpeakerService(this);
 			services.add(speaker);
 		}

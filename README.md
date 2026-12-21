@@ -42,7 +42,8 @@ You do **not** need a Raspberry Pi, Mac, Homebridge, or Home Assistant server ru
 1. **Apple Home App (iOS, iPadOS, macOS, watchOS):**
    - **Power (Standby):** Turn your TV on or off (Sleep / Wake).
    - **Input Switching:** Switch between HDMI ports, TV tuner, and installed streaming apps (Netflix, YouTube, Prime Video, etc.).
-   - **Ambilight (Philips TVs):** Automatically detected and exposed as an independent Apple Home Lightbulb (Power, Brightness, Color Hue & Saturation).
+   - **Ambilight (supported Philips TVs):** Adjust power, brightness and color, or restore Follow Video to match the picture.
+   - **TV Volume:** Adjust the volume from the **TV Volume** slider in the television accessory. Apple Home displays the slider with a fan icon so volume stays out of the **Lights** category.
 2. **Apple TV Remote (iOS Control Center):**
    - Swipe down from the top-right corner of your iPhone to open the Control Center, tap the Remote icon, and select your TV.
    - Use the D-Pad, OK, Back, and Play/Pause buttons to navigate TV menus without needing your physical remote.
@@ -51,6 +52,7 @@ You do **not** need a Raspberry Pi, Mac, Homebridge, or Home Assistant server ru
 ## Compatibility & Hardware Disclaimer
 - **Verified & Tested Hardware:**  
   **Philips 58PUS8507/12 (58PUS8507/62, Android TV 11)** — Apple Home pairing, iPhone Remote widget, volume rockers, HDMI input switching, and Ambilight color/brightness control are confirmed fully working.
+- **Philips The Xtra 65PML9118/78 (Google TV, Android 14):** Preview builds were verified for Apple Home pairing, repeated HDMI and app selection, remote navigation and Ambilight brightness. The availability of Philips controls depends on the firmware.
 - **General Compatibility:**  
   Designed for all devices running Android TV 9 through 14 (Sony, TCL, Xiaomi Mi Box / TV Stick, Chromecast with Google TV, Onn, Philips, etc.).  
   > [!IMPORTANT]
@@ -87,7 +89,7 @@ You do **not** need a Raspberry Pi, Mac, Homebridge, or Home Assistant server ru
 #### Option B: Building from Source Code
 If you want to compile the project yourself:
 ```bash
-git clone https://github.com/ichZara/AndroidTV-HomeKit.git
+git clone --recurse-submodules https://github.com/ichZara/AndroidTV-HomeKit.git
 cd AndroidTV-HomeKit
 ./gradlew assembleDebug
 adb connect <TV_IP_ADDRESS>:5555
@@ -96,10 +98,14 @@ adb shell am start -n uk.org.fancy.AndroidTvHomeKit/.MainActivity
 ```
 
 ### Step 3: Pair with Apple Home on iPhone / iPad
-1. Open the **Home** app on your iPhone or iPad.
-2. Tap the **+** button in the top-right corner and select **Add Accessory**.
-3. Point your camera at the QR code displayed on your TV screen (or enter the 8-digit setup PIN shown beneath it, e.g. `031-45-154`).
-4. Follow the on-screen prompts to name your TV and assign it to a room. You are all set!
+
+On Philips TVs, use **Advanced Philips pairing** in HomeKit TV for the remote and Ambilight. If the Philips PIN prompt takes over the screen, first select **Allow app and HDMI shortcuts** and allow HomeKit TV to display over other apps. Start advanced pairing again, leave the Philips prompt open, and use the TV remote to enter the digits in the HomeKit TV box at the bottom right. Confirm inside that box. This also enables app and HDMI launches when Android restricts launches from the background.
+
+On TCL Android TVs, enable **HomeKit Control** in the TV's Accessibility services to use standby and the arrow and OK buttons in iOS Control Center. On Android 11, directional navigation uses the controls exposed to Accessibility, which the tested TCL launcher provides. Waking from standby requires the TV to remain reachable over the network.
+
+For apps such as Netflix that do not expose navigable controls to Accessibility on these TVs, open **HomeKit Control → Enable arrows and OK through debugging** and approve the TV's Android debugging prompt. This optional mode requires an authorized Android debugging connection on the TV's own port 5555. It uses Android's virtual remote when available and falls back to individual Android key commands. Only the four arrows and OK use this mode, and the connection stays on the TV.
+
+On supported Philips TVs running Android 14 or later, HomeKit TV offers standby setup on the first launch after installation. You can also open **Keep HomeKit available in standby** from the dashboard. Setup requires local ADB on the TV's port 5555 and approval of the Android debugging prompt. HomeKit TV adds only its own package to Android's Low Power Standby policy and leaves the other entries and settings in place. After authorization, it checks the exception when the service starts and tries to restore it through local ADB if the firmware removed it. The Home app's power button opens the Google TV home screen after wake. Selecting an app or HDMI in Apple Home still opens that source.
 
 ---
 
@@ -193,7 +199,7 @@ adb shell am start -n uk.org.fancy.AndroidTvHomeKit/.MainActivity
 ### 3. iPhone / iPad'den Ev Uygulamasına Ekleme
 1. iPhone'unuzda **Ev (Home)** uygulamasını açın.
 2. Sağ üstteki **+** simgesine dokunup **Aksesuar Ekle** seçeneğini seçin.
-3. Televizyon ekranında açılan QR kodu kameranızla okutun (veya ekrandaki `031-45-154` PIN kodunu girin).
+3. Televizyon ekranında açılan QR kodu kameranızla okutun (veya ekrandaki PIN kodunu girin).
 4. TV adını ve bulunduğu odayı seçin. Kurulum tamamlandı!
 
 ---

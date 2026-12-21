@@ -2,6 +2,8 @@ package uk.org.fancy.AndroidTvHomeKit;
 
 import java.math.BigInteger;
 import java.security.InvalidAlgorithmParameterException;
+import java.security.SecureRandom;
+import java.util.Locale;
 import java.util.function.Consumer;
 import android.util.Log;
 
@@ -16,13 +18,22 @@ public class AuthInfo implements HomekitAuthInfo {
     Consumer<AuthState> callback;
 
     public AuthInfo() throws InvalidAlgorithmParameterException {
-        this(new AuthState("031-45-154", HomekitServer.generateMac(), HomekitServer.generateSalt(),
+        this(new AuthState(generatePin(), HomekitServer.generateMac(), HomekitServer.generateSalt(),
             HomekitServer.generateKey()));
     }
 
     public AuthInfo(AuthState _authState) {
         authState = _authState;
-        Log.i(TAG, "The PIN for pairing is " + authState.PIN);
+    }
+
+    private static String generatePin() {
+        SecureRandom random = new SecureRandom();
+        int pin;
+        do {
+            pin = random.nextInt(100_000_000);
+        } while (pin % 11_111_111 == 0 || pin == 12_345_678 || pin == 87_654_321);
+        String digits = String.format(Locale.ROOT, "%08d", pin);
+        return digits.substring(0, 3) + "-" + digits.substring(3, 5) + "-" + digits.substring(5);
     }
 
     @Override

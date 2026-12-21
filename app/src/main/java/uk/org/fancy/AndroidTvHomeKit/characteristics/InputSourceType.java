@@ -31,7 +31,7 @@ public class InputSourceType extends EnumCharacteristic implements EventableChar
         Consumer<HomekitCharacteristicChangeCallback> subscriber,
         Runnable unsubscriber
     ) {
-        super("000000D8-0000-1000-8000-0026BB765291", false, true, "Input Source Type", 10);
+        super("000000DB-0000-1000-8000-0026BB765291", false, true, "Input Source Type", 10);
 
         this.getter = getter;
         this.subscriber = subscriber;
